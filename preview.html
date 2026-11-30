@@ -6,6 +6,117 @@
 <style>
   html, body, #app { height: 100%; margin: 0; }
   body { font-family: "Segoe UI", "Microsoft YaHei", sans-serif; }
+  /* ===== 1:1 复刻 DSH 会话末尾 ChangedFiles 卡片：变量真实取自 design-platform.css 浅色主题 ===== */
+  .ds-theme {
+    --dsw-static-neutral-bluish-00: rgb(255,255,255);
+    --dsw-static-neutral-bluish-50: rgb(249,250,251);
+    --dsw-static-neutral-bluish-100: rgb(235,238,242);
+    --dsw-static-neutral-bluish-600: rgb(129,133,140);
+    --dsw-static-neutral-bluish-1000: rgb(15,17,21);
+    --dsw-static-neutral-50: rgb(250,250,250);
+    --dsw-static-neutral-100: rgb(245,245,245);
+    --dsw-static-green-500: rgb(34,197,94);
+    --dsw-static-red-600: rgb(236,19,19);
+    --dsw-radius-lg: 8px;
+    --ds-font-family-code: "Cascadia Code", Consolas, monospace;
+    --dsw-font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
+    --dsw-alias-bg-layer-1: var(--dsw-static-neutral-bluish-00);
+    --dsw-alias-border-l1: rgba(0,0,0,.04);
+    --dsw-alias-border-l2: rgba(0,0,0,.1);
+    --dsw-alias-card-fill: var(--dsw-static-neutral-50);
+    --dsw-alias-card-fill-hover: var(--dsw-static-neutral-100);
+    --dsw-alias-card-tile-fill: color-mix(in srgb, var(--dsw-static-neutral-bluish-00) 50%, transparent);
+    --dsw-alias-interactive-bg-hover: rgba(38,49,72,.06);
+    --dsw-alias-label-primary: var(--dsw-static-neutral-bluish-1000);
+    --dsw-alias-label-tertiary: var(--dsw-static-neutral-bluish-600);
+    --dsw-alias-state-success-primary: var(--dsw-static-green-500);
+    --dsw-alias-state-error-primary: var(--dsw-static-red-600);
+    --dsw-focus-ring-color: rgba(38,49,72,.24);
+  }
+  /* 模拟 DSH 对话消息区背景 */
+  .chat-mock { background: var(--dsw-static-neutral-bluish-50); padding: 20px 24px 24px; border-bottom: 8px solid #e8eaee; }
+  /* 对话顶部视图页签行 mock：对话 / 运行轨迹 / 会话产物（conversation.view slot） */
+  .conv-tabs-mock { display: flex; align-items: center; gap: 4px; padding: 8px 20px 0;
+    background: var(--dsw-static-neutral-bluish-50); border-bottom: 0.5px solid var(--dsw-alias-border-l2); }
+  .ct-tab { padding: 6px 12px; border-radius: 7px 7px 0 0; font-size: 13px; color: var(--dsw-alias-label-tertiary);
+    cursor: pointer; border-bottom: 2px solid transparent; }
+  .ct-tab:hover { color: var(--dsw-alias-label-primary); }
+  .ct-tab.active { color: var(--dsw-alias-label-primary); font-weight: 600; border-bottom-color: #3370ff; background: #fff; }
+  .conv-art-body { background: var(--dsw-static-neutral-bluish-50); padding: 0; border-bottom: 8px solid #e8eaee; }
+  .conv-art-body .wb-stab { height: 460px; }
+  .chat-msg { display: flex; gap: 10px; align-items: flex-start; }
+  .chat-avatar { width: 28px; height: 28px; flex: none; border-radius: 8px; background: linear-gradient(135deg,#3a7bd5,#00b8d4); color:#fff; display:grid; place-items:center; font-size:13px; }
+  .chat-body { flex: 1; min-width: 0; }
+  .chat-line { font-size: 13px; line-height: 1.6; color: var(--dsw-alias-label-primary); margin-bottom: 10px; }
+  .chat-line.muted { color: var(--dsw-alias-label-tertiary); }
+  /* ===== ChangedFiles.module.css 原样 ===== */
+  .cf-card { display:flex; flex-direction:column; min-width:0; margin-top:4px; overflow:hidden; border:0.5px solid var(--dsw-alias-border-l2); border-radius:var(--dsw-radius-lg); background:var(--dsw-alias-bg-layer-1); color:var(--dsw-alias-label-primary); max-width:560px; }
+  .cf-card[data-single='true'] { border-color:var(--dsw-alias-border-l1); }
+  .cf-header { display:flex; align-items:center; gap:10px; box-sizing:border-box; width:100%; min-width:0; height:60px; margin:0; padding:8px 10px; border:0; background:var(--dsw-alias-card-fill); color:inherit; font:inherit; text-align:left; cursor:pointer; }
+  .cf-tile { display:grid; flex:none; place-items:center; box-sizing:border-box; width:40px; height:40px; border:0.5px solid var(--dsw-alias-border-l1); border-radius:10px; background:var(--dsw-alias-card-tile-fill); font-size:20px; }
+  .cf-titles { display:flex; flex:1; flex-direction:column; min-width:0; }
+  .cf-title { overflow:hidden; font-size:13px; font-weight:500; line-height:20px; text-overflow:ellipsis; white-space:nowrap; }
+  .cf-stat { display:inline-flex; font-size:10px; line-height:16px; color:var(--dsw-alias-label-tertiary); }
+  .cf-statCounts { display:inline-flex; gap:6px; font-family:var(--ds-font-family-code); }
+  .cf-added { color:var(--dsw-alias-state-success-primary); }
+  .cf-deleted { color:var(--dsw-alias-state-error-primary); }
+  .cf-list { margin:0; padding:0; list-style:none; border-top:0.5px solid var(--dsw-alias-border-l2); }
+  .cf-row { display:flex; align-items:center; justify-content:space-between; gap:10px; box-sizing:border-box; width:100%; min-width:0; min-height:24px; margin:0; padding:7px 18px 7px 14px; border:0; background:transparent; color:var(--dsw-alias-label-tertiary); cursor:pointer; font-family:var(--ds-font-family-code); font-size:11px; line-height:18px; text-align:left; }
+  .cf-row:hover { background:var(--dsw-alias-interactive-bg-hover); }
+  .cf-path { min-width:0; overflow:hidden; font-family:var(--dsw-font-family); font-size:12px; text-overflow:ellipsis; white-space:nowrap; }
+  .cf-counts { display:inline-flex; flex:none; gap:6px; white-space:nowrap; color:var(--dsw-alias-label-tertiary); font-family:var(--ds-font-family-code); }
+  .cf-toggle { display:inline-flex; align-items:center; justify-content:flex-start; gap:4px; box-sizing:border-box; width:100%; margin:0; padding:10px 18px 10px 14px; border:0; background:transparent; color:var(--dsw-alias-label-tertiary); cursor:pointer; font:inherit; font-size:12px; line-height:18px; text-align:left; }
+  .cf-toggle:hover { background:var(--dsw-alias-interactive-bg-hover); }
+  /* 注入按钮 .wb-cf-* 不再在此复刻：client.js 运行时会把同一份插件 CSS 注进 head，
+     三处 slot 组件也真实挂载，preview 与宿主零偏差 */
+  /* ===== Deliverables.module.css 原样：交付文件「横向卡片」2 列网格 ===== */
+  .dl-presented { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; min-width:0; max-width:560px; }
+  .dl-presented[data-single='true'] { grid-template-columns:minmax(0,1fr); }
+  .dl-file { position:relative; box-sizing:border-box; display:flex; align-items:center; gap:10px; min-width:0; height:60px; padding:8px 10px; overflow:hidden; border:0.5px solid var(--dsw-alias-border-l1); border-radius:var(--dsw-radius-lg); background:var(--dsw-alias-card-fill); color:var(--dsw-alias-label-primary); }
+  .dl-cardPreview { position:absolute; z-index:1; inset:0; width:100%; padding:0; border:0; border-radius:inherit; background:transparent; cursor:pointer; }
+  .dl-fileIcon { position:relative; z-index:2; box-sizing:border-box; flex:0 0 auto; display:grid; place-items:center; width:40px; height:40px; overflow:hidden; border:0.5px solid var(--dsw-alias-border-l1); border-radius:10px; background:var(--dsw-alias-card-tile-fill); color:#7aa2f7; }
+  .dl-fileBody { position:relative; z-index:2; display:flex; flex:1; align-items:center; justify-content:space-between; gap:12px; min-width:0; pointer-events:none; }
+  .dl-details { display:flex; flex:1; flex-direction:column; justify-content:center; gap:2px; min-width:0; }
+  .dl-fileName { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13px; font-weight:500; line-height:20px; }
+  .dl-description { overflow:hidden; color:var(--dsw-alias-label-tertiary); font-size:10px; font-weight:400; line-height:16px; text-overflow:ellipsis; white-space:nowrap; }
+  .dl-previewHint { display:none; }
+  @media (hover:hover) { .dl-file:hover .dl-description .dl-secondaryText { display:none; } .dl-file:hover .dl-description .dl-previewHint { display:inline; } }
+  .dl-actions { display:inline-flex; flex:none; pointer-events:auto; }
+  /* review tab / 文档预览工具条的 mock 外壳（按钮本体 .wb-cf-* 由 client.js 运行时注入，不在此重复） */
+  .side-mock { padding:20px 24px; }
+  .rv-head { display:flex; align-items:center; gap:10px; min-height:40px; padding:4px 10px; border:0.5px solid var(--dsw-alias-border-l2); border-radius:8px 8px 0 0; background:var(--dsw-alias-bg-layer-1); max-width:560px; }
+  .rv-selector { display:inline-flex; align-items:center; gap:4px; border:0; background:transparent; font:inherit; font-size:13px; font-weight:500; color:var(--dsw-alias-label-primary); cursor:pointer; padding:4px 6px; border-radius:6px; }
+  .rv-counts { font-family:var(--ds-font-family-code); font-size:11px; display:inline-flex; gap:6px; }
+  .rv-tools { margin-left:auto; display:inline-flex; align-items:center; gap:6px; color:var(--dsw-alias-label-tertiary); }
+  .rv-tool { display:inline-flex; width:24px; height:24px; align-items:center; justify-content:center; border-radius:5px; font-size:12px; }
+  .dp-head { display:flex; align-items:center; gap:10px; padding:6px 10px; border:0.5px solid var(--dsw-alias-border-l2); border-radius:8px; background:var(--dsw-alias-bg-layer-1); max-width:560px; }
+  .dp-name { font-size:13px; font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--dsw-alias-label-primary); }
+  .dp-tools { margin-left:auto; display:inline-flex; align-items:center; gap:6px; color:var(--dsw-alias-label-tertiary); }
+  .preview-note { font-size:11px; color:#94a0b0; margin:0 0 10px; }
+  /* ===== 右侧栏页签 mock：只在预览页里模拟宿主顶部 tab 条的引导页 ===== */
+  #right-mock { position: fixed; right: 16px; bottom: 16px; z-index: 50; width: 340px; height: 66vh;
+    display: none; flex-direction: column; overflow: hidden; border: 1px solid #dfe3ea;
+    border-radius: 12px; background: #fff; box-shadow: 0 12px 40px rgba(20,30,50,.18); }
+  #right-mock.show { display: flex; }
+  .rm-head { display: flex; align-items: center; gap: 8px; padding: 8px 10px; flex-shrink: 0;
+    border-bottom: 1px solid #eceef2; background: #f7f8fa; font-size: 12px; color: #646a73; }
+  .rm-head b { flex: 1; font-weight: 600; color: #1f2329; }
+  .rm-close { cursor: pointer; padding: 2px 6px; border-radius: 5px; }
+  .rm-close:hover { background: #e9ecf1; }
+  .rm-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .rm-guide { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 20px; }
+  .rm-chip { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; cursor: pointer;
+    border: 1px solid #eceef2; border-radius: 10px; background: #fff; font-size: 13px; color: #1f2329; }
+  .rm-chip:hover { background: #f5f7fa; }
+  .rm-chip.muted { color: #8f959e; cursor: default; }
+  .rm-chip small { margin-left: auto; font-size: 11px; color: #a0a6af; }
+  .rm-tabs { display: flex; align-items: center; gap: 8px; padding: 7px 10px; flex-shrink: 0;
+    border-bottom: 1px solid #eceef2; font-size: 12px; color: #646a73; }
+  .rm-tab { padding: 3px 9px; border-radius: 999px; background: #eef1f6; color: #1f2329; font-weight: 600; }
+  .rm-back { cursor: pointer; color: #3370ff; }
+  .rm-preview { flex-shrink: 0; padding: 7px 10px; border-top: 1px solid #eceef2; background: #f7f8fa;
+    font-size: 11px; line-height: 1.5; color: #646a73; word-break: break-all; }
+  .rm-preview b { color: #1f2329; }
 </style>
 <script src="./react.js"></script>
 <script src="./react-dom.js"></script>
@@ -300,9 +411,13 @@
   }
 
   /* ── 挂载插件面板 ── */
+  /* 右侧栏 mock 状态：宿主顶部 tab 条的引导页（+ 页）→「会话产物」页签 */
+  const rightMock = { tabDef: null, onPreview: null }
+  window.__openRightMock = () => document.getElementById('right-mock').classList.add('show')
+
   document.addEventListener('DOMContentLoaded', () => {
     const mod = window.__plugin__
-    const slots = { main: null, overlay: null }
+    const slots = { main: null, overlay: [], rightTab: null, convView: null, delivActs: null, reviewActs: null, docActs: null }
     const ctx = {
       effect: (fn) => fn(),
       /* mock 宿主导航：记录「添加到任务」的预填草稿，便于预览里自验 */
@@ -313,7 +428,12 @@
         inject: (name, fn) => {
           const r = fn()
           if (name === 'main') slots.main = r.comp
-          if (name === 'shell.overlay') slots.overlay = r.comp
+          if (name === 'shell.overlay') slots.overlay.push(r.comp)
+          if (name === 'sidebar.right.pane.tab') slots.rightTab = r.comp
+          if (name === 'conversation.view') slots.convView = r.comp
+          if (name === 'deliverables.file.actions') slots.delivActs = r.comp
+          if (name === 'deliverables.review.file.actions') slots.reviewActs = r.comp
+          if (name === 'sidebar.right.tab.document.actions') slots.docActs = r.comp
         },
         register: (def, comp) => ({ def, comp }),
       },
@@ -322,18 +442,239 @@
         panelInfo: { getSnapshot: () => ({ activePanelId: 'dsh-wb-desk' }), subscribe: () => () => {} },
         selectPanel: (id) => { window.__lastSelectPanel = id },
       },
+      /* mock 宿主的 sidebarRight / sidebarRightTabs 服务（按 cordis inject 形态回调） */
+      inject: (deps, cb) => {
+        cb({
+          slots: ctx.slots,
+          effect: (fn) => fn(),
+          sidebarRightTabs: {
+            register: (def) => { rightMock.tabDef = def; return () => {} },
+          },
+          sidebarRight: {
+            openResource: (address, options) => {
+              window.__lastPreview = { address, options }
+              if (rightMock.onPreview) rightMock.onPreview(address)
+            },
+          },
+        })
+      },
     }
     mod.apply(ctx)
     const root = ReactDOM.createRoot(document.getElementById('app'))
     root.render(React.createElement(React.Fragment, null,
       React.createElement(slots.main),
-      slots.overlay ? React.createElement(slots.overlay) : null))
+      ...slots.overlay.map((Comp, i) => React.createElement(Comp, { key: i }))))
+    /* 三处产物 slot 的真实组件挂进 mock 容器：交付卡片读卡片 DOM 的 button[title]；
+       review tab 读 [data-review-file] + useSessions 的 cwd；文档预览直接用 owner 给的 absolutePath */
+    const slotProps = {
+      review: { sessionId: 'sess-1001', useSessions: (sel) => sel({ byId: { 'sess-1001': { cwd: 'F:/centos/dsh-library' } } }) },
+      doc: { absolutePath: 'F:/centos/dsh-codearts/dify-code/客服QA_改动二发布后_23条复测.xlsx' },
+    }
+    document.querySelectorAll('[data-wb-slot]').forEach(el => {
+      const kind = el.getAttribute('data-wb-slot')
+      const comp = kind === 'deliverables' ? slots.delivActs : kind === 'review' ? slots.reviewActs : slots.docActs
+      if (comp) ReactDOM.createRoot(el).render(React.createElement(comp, slotProps[kind] || {}))
+    })
     /* 预览演示：加载后弹一条产物气泡（点它可按会话定位到本地产物） */
     setTimeout(() => window.__mockFileNotice('月度报表.xlsx', 'inbox/月度报表.xlsx', 'relocated', '核对报表数据', 'sess-1002'), 1800)
+
+    /* 顶部页签行：对话 / 运行轨迹 / 会话产物（第三个挂真实组件） */
+    const convArtEl = document.getElementById('conv-art-body')
+    if (slots.convView && convArtEl) {
+      ReactDOM.createRoot(convArtEl).render(React.createElement(slots.convView, { sessionId: 'sess-1001' }))
+    }
+    document.querySelectorAll('.ct-tab').forEach(tab => {
+      tab.addEventListener('click', () => {
+        const which = tab.getAttribute('data-ct')
+        document.querySelectorAll('.ct-tab').forEach(x => x.classList.toggle('active', x === tab))
+        document.getElementById('conv-chat-body').hidden = which !== 'chat'
+        document.getElementById('conv-traj-body').hidden = which !== 'traj'
+        document.getElementById('conv-art-body').hidden = which !== 'art'
+      })
+    })
+
+    /* 右侧栏 mock：先画引导页（文件的模拟卡片 + 插件贡献的「会话产物」入口），
+       点入口进入真实页签正文（client.js 的同一份组件） */
+    function RightMock() {
+      const [view, setView] = React.useState('guide')
+      const [preview, setPreview] = React.useState('')
+      React.useEffect(() => { rightMock.onPreview = setPreview }, [])
+      const entry = rightMock.tabDef && rightMock.tabDef.guide && rightMock.tabDef.guide[0]
+      const body = slots.rightTab && React.createElement(slots.rightTab, { sessionId: 'sess-1001' })
+      return React.createElement('div', null,
+        React.createElement('div', { className: 'rm-head' },
+          React.createElement('b', null, '右侧栏 mock（对话顶部 tab 条）'),
+          React.createElement('span', { className: 'rm-close', onClick: () => document.getElementById('right-mock').classList.remove('show') }, '收起')),
+        React.createElement('div', { className: 'rm-body' },
+          view === 'guide'
+            ? React.createElement('div', { className: 'rm-guide' },
+                React.createElement('div', { className: 'rm-chip muted' },
+                  React.createElement('span', null, '📁'), '工作区文件', React.createElement('small', null, '宿主内置')),
+                entry && React.createElement('div', {
+                  className: 'rm-chip',
+                  onClick: () => setView('tab'),
+                },
+                  React.createElement('svg', { width: 20, height: 20, viewBox: '0 0 24 24', fill: 'none', 'aria-hidden': true },
+                    React.createElement('path', { d: 'M7 3.5h6.6L18 7.9V19a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 6 19V5a1.5 1.5 0 0 1 1-1.5z', stroke: '#5d6673', 'stroke-width': 1.6, 'stroke-linejoin': 'round' }),
+                    React.createElement('path', { d: 'M13.3 3.8v4.4h4.5M9 12.4h6M9 15.7h6', stroke: '#5d6673', 'stroke-width': 1.6, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })),
+                  React.createElement('span', null,
+                    React.createElement('div', null, entry.title()),
+                    React.createElement('small', { style: { display: 'block', marginTop: 2 } }, entry.description && entry.description()))))
+            : React.createElement(React.Fragment, null,
+                React.createElement('div', { className: 'rm-tabs' },
+                  React.createElement('span', { className: 'rm-back', onClick: () => setView('guide') }, '← 引导页'),
+                  React.createElement('span', { className: 'rm-tab' }, '会话产物'),
+                  React.createElement('span', { style: { marginLeft: 'auto' } }, 'sess-1001')),
+                body),
+          preview && React.createElement('div', { className: 'rm-preview' },
+            React.createElement('b', null, '已交给宿主预览：'),
+            React.createElement('div', null, preview),
+            React.createElement('div', { style: { marginTop: 3, color: '#8f959e' } }, 'xlsx / csv 会走 DSH 内置表格预览（FortuneSheet）')))
+      )
+    }
+    ReactDOM.createRoot(document.getElementById('right-mock')).render(React.createElement(RightMock))
   })
 </script>
 </head>
 <body>
+<!-- 模拟 DSH 会话消息区：1:1 复刻 Deliverables 交付文件横向卡片（官方 slot 注入按钮） -->
+<div class="ds-theme">
+  <div class="conv-tabs-mock">
+    <span class="preview-note" style="margin:0 12px 0 0">conversation.view：</span>
+    <span class="ct-tab active" data-ct="chat">对话</span>
+    <span class="ct-tab" data-ct="traj">运行轨迹</span>
+    <span class="ct-tab" data-ct="art">会话产物</span>
+    <span class="ct-hint" style="margin-left:auto;font-size:11px;color:#94a0b0">真实组件挂在「会话产物」页</span>
+  </div>
+  <div id="conv-traj-body" class="chat-mock" hidden style="padding-top:14px">
+    <p class="preview-note" style="margin:0">宿主内置「运行轨迹」页（这里只占位示意，实际由 ui-trajectory 渲染）。</p>
+  </div>
+  <div class="chat-mock" id="conv-chat-body">
+    <p class="preview-note">↓ 真实会话「整理客服AQ工作流」3 次交付（turn 7/55/56，每轮 1 个 xlsx）。文件名/描述/路径均取自 session.v4.jsonl 的 deliverables/presented；按钮为官方 slot 注入。</p>
+    <div class="chat-msg">
+      <div class="chat-avatar">✦</div>
+      <div class="chat-body">
+        <div class="chat-line">已生成复测明细表，放在工作目录里。</div>
+        <div class="dl-presented" data-presented-files-row data-single="true">
+          <div class="dl-file" data-presented-file>
+            <button type="button" class="dl-cardPreview" title="F:centosdsh-codeartsdify-code客服QA_改动二发布后_23条复测.xlsx" aria-label="预览 客服QA_改动二发布后_23条复测.xlsx"></button>
+            <span class="dl-fileIcon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1a9d5c" stroke-width="1.6"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 9h16M9 9v12M15 9v12"/></svg></span>
+            <div class="dl-fileBody">
+              <div class="dl-details">
+                <span class="dl-fileName">客服QA_改动二发布后_23条复测.xlsx</span>
+                <span class="dl-description"><span class="dl-secondaryText">客服Q&A 改动二发布后 23 条回归复测明细（三轮 need_human/faq_match/召回对比）</span><span class="dl-previewHint">在侧边栏预览</span></span>
+              </div>
+              <div class="dl-actions" data-wb-slot="deliverables"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="chat-msg">
+      <div class="chat-avatar">✦</div>
+      <div class="chat-body">
+        <div class="chat-line">22 条会话的诊断汇总已导出。</div>
+        <div class="dl-presented" data-presented-files-row data-single="true">
+          <div class="dl-file" data-presented-file>
+            <button type="button" class="dl-cardPreview" title="F:centosdsh-codeartsdify-code客服QA_产品提测会话诊断汇总_22条.xlsx" aria-label="预览 客服QA_产品提测会话诊断汇总_22条.xlsx"></button>
+            <span class="dl-fileIcon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1a9d5c" stroke-width="1.6"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 9h16M9 9v12M15 9v12"/></svg></span>
+            <div class="dl-fileBody">
+              <div class="dl-details">
+                <span class="dl-fileName">客服QA_产品提测会话诊断汇总_22条.xlsx</span>
+                <span class="dl-description"><span class="dl-secondaryText">22 条产品提测会话的完整诊断汇总，每条含原会话ID、用户问题、验证对话ID、结论备注，按类别着色</span><span class="dl-previewHint">在侧边栏预览</span></span>
+              </div>
+              <div class="dl-actions" data-wb-slot="deliverables"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="chat-msg">
+      <div class="chat-avatar">✦</div>
+      <div class="chat-body">
+        <div class="chat-line">补齐了 23 条的诊断汇总。</div>
+        <div class="dl-presented" data-presented-files-row data-single="true">
+          <div class="dl-file" data-presented-file>
+            <button type="button" class="dl-cardPreview" title="F:centosdsh-codeartsdify-code客服QA_产品提测会话诊断汇总_23条.xlsx" aria-label="预览 客服QA_产品提测会话诊断汇总_23条.xlsx"></button>
+            <span class="dl-fileIcon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1a9d5c" stroke-width="1.6"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 9h16M9 9v12M15 9v12"/></svg></span>
+            <div class="dl-fileBody">
+              <div class="dl-details">
+                <span class="dl-fileName">客服QA_产品提测会话诊断汇总_23条.xlsx</span>
+                <span class="dl-description"><span class="dl-secondaryText">完整诊断汇总，23 行（含补充的 95b09a5e 宠物窝完整答案验证样例），每条含原会话ID、问题、验证对话ID、结论备注</span><span class="dl-previewHint">在侧边栏预览</span></span>
+              </div>
+              <div class="dl-actions" data-wb-slot="deliverables"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <p class="preview-note" style="margin-top:18px">↓ 「已编辑 N 个文件」卡片（ChangedFiles，1:1 复刻 ChangedFiles.tsx 真实 DOM 结构）。官方没有 slot，按钮由插件的 DOM 注入器实时插到行尾；路径取自每行 aria-describedby 指向的隐藏 span（宿主真实结构如此）。</p>
+    <div class="chat-msg">
+      <div class="chat-avatar">✦</div>
+      <div class="chat-body">
+        <div class="chat-line">改动已落盘，涉及 3 个文件。</div>
+        <div class="cf-card" data-changed-files>
+          <button type="button" class="cf-header" aria-label="打开本轮改动审查">
+            <span class="cf-tile"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#7aa2f7" stroke-width="1.6"><polyline points="8 6 3 12 8 18"/><polyline points="16 6 21 12 16 18"/></svg></span>
+            <span class="cf-titles">
+              <span class="cf-title">已编辑 3 个文件</span>
+              <span class="cf-stat"><span class="cf-statCounts"><span class="cf-added">+128</span><span class="cf-deleted">-34</span></span></span>
+            </span>
+          </button>
+          <ul class="cf-list">
+            <li>
+              <button type="button" class="cf-row" aria-label="查看 src/client.ts 的改动对比" aria-describedby="wbcf-p0">
+                <span class="cf-path">src/client.ts</span>
+                <span class="cf-counts"><span class="cf-added">+74</span><span class="cf-deleted">-12</span></span>
+              </button>
+              <span id="wbcf-p0" hidden>F:\centos\dsh-library\src\client.ts</span>
+            </li>
+            <li>
+              <button type="button" class="cf-row" aria-label="查看 src/routes.ts 的改动对比" aria-describedby="wbcf-p1">
+                <span class="cf-path">src/routes.ts</span>
+                <span class="cf-counts"><span class="cf-added">+38</span><span class="cf-deleted">-20</span></span>
+              </button>
+              <span id="wbcf-p1" hidden>F:\centos\dsh-library\src\routes.ts</span>
+            </li>
+            <li>
+              <button type="button" class="cf-row" aria-label="查看 preview.html 的改动对比" aria-describedby="wbcf-p2">
+                <span class="cf-path">preview.html</span>
+                <span class="cf-counts"><span class="cf-added">+16</span><span class="cf-deleted">-2</span></span>
+              </button>
+              <span id="wbcf-p2" hidden>F:\centos\dsh-library\preview.html</span>
+            </li>
+          </ul>
+        </div>
+        <div class="cf-card" data-changed-files data-single="true" style="margin-top:10px">
+          <button type="button" class="cf-header" aria-label="查看 需求文档.md 的改动对比" aria-describedby="wbcf-ps">
+            <span class="cf-tile"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#7aa2f7" stroke-width="1.6"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/></svg></span>
+            <span class="cf-titles">
+              <span class="cf-title">已编辑 需求文档.md</span>
+              <span class="cf-stat"><span class="cf-statCounts"><span class="cf-added">+9</span><span class="cf-deleted">-2</span></span></span>
+            </span>
+          </button>
+          <span id="wbcf-ps" hidden>F:\centos\dsh-library\需求文档.md</span>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div id="conv-art-body" class="conv-art-body" hidden></div>
+  <div class="side-mock">
+    <p class="preview-note">↓ 右侧栏「改动审查」review tab 头部（deliverables.review.file.actions slot，真实组件挂载；路径 = [data-review-file] + cwd）</p>
+    <div class="rv-head" data-changes-review>
+      <button type="button" class="rv-selector" data-review-file="src/client.ts" title="src/client.ts" aria-haspopup="menu" aria-expanded="false"><span>src/client.ts</span><span style="font-size:10px">▾</span></button>
+      <span class="rv-counts"><span class="cf-added">+74</span><span class="cf-deleted">-12</span></span>
+      <span class="rv-tools"><span class="rv-tool" title="对比视图">⬄</span><span class="rv-tool" title="自动换行">⇄</span><span class="rv-tool" title="打开文件">⤢</span><span data-wb-slot="review"></span></span>
+    </div>
+    <p class="preview-note" style="margin-top:18px">↓ 文档预览页工具栏（sidebar.right.tab.document.actions slot，真实组件挂载；owner 直接给 absolutePath）</p>
+    <div class="dp-head">
+      <span class="dp-name">客服QA_改动二发布后_23条复测.xlsx</span>
+      <span class="dp-tools"><span class="rv-tool" title="重新加载">↻</span><span data-wb-slot="doc"></span></span>
+    </div>
+  </div>
+</div>
 <div id="app"></div>
+<!-- 右侧栏页签 mock：模拟宿主顶部 tab 条的引导页 +「会话产物」页签（刷新页面可重新打开） -->
+<div id="right-mock" class="show"></div>
 </body>
 </html>

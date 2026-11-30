@@ -49,6 +49,10 @@
         'aria-hidden': true, style: { flexShrink: 0, display: 'block' },
       }, paths.map((d, i) => h('path', { key: i, d })))
     }
+    /* 交付文件卡片按钮用的图标 path（与 Icon.upload/share 共用） */
+    const UPLOAD_PATHS = ['M7 18a4.5 4.5 0 1 1 .7-8.96A6 6 0 0 1 19 11.5 3.75 3.75 0 0 1 18.5 19H7z', 'M12 16.5V9.5', 'M9 12.5l3-3 3 3']
+    const SHARE_PATHS = ['M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7', 'M12 15.5V4', 'M8 8l4-4 4 4']
+
     const Icon = {
       folder: (s) => svg(['M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z'], s),
       doc: (s) => svg(['M6 3h8l4 4v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z', 'M14 3v5h5', 'M9 12h6M9 16h6'], s),
@@ -73,9 +77,9 @@
       inbox: (s) => svg(['M4 13l2.7-8h10.6L20 13v6H4z', 'M4 13h5l1.5 2h3L15 13h5'], s),
       list: (s) => svg(['M8 6h13M8 12h13M8 18h13', 'M3.5 6h.01M3.5 12h.01M3.5 18h.01'], s),
       cloud: (s) => svg(['M7 18a4.5 4.5 0 1 1 .7-8.96A6 6 0 0 1 19 11.5 3.75 3.75 0 0 1 18.5 19H7z'], s),
-      upload: (s) => svg(['M7 18a4.5 4.5 0 1 1 .7-8.96A6 6 0 0 1 19 11.5 3.75 3.75 0 0 1 18.5 19H7z', 'M12 16.5V9.5', 'M9 12.5l3-3 3 3'], s),
+      upload: (s) => svg(UPLOAD_PATHS, s),
       task: (s) => svg(['M21 11.5a8.5 8.5 0 0 1-8.5 8.5H8l-4 2v-4.2A8.5 8.5 0 1 1 21 11.5z', 'M12 8v7', 'M8.5 11.5h7'], s),
-      share: (s) => svg(['M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7', 'M12 15.5V4', 'M8 8l4-4 4 4'], s),
+      share: (s) => svg(SHARE_PATHS, s),
       copy: (s) => svg(['M9 9h10v11H9z', 'M5 15.5V4h10'], s),
       trash: (s) => svg(['M4 7h16', 'M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2', 'M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12'], s),
       restore: (s) => svg(['M4 12a8 8 0 1 0 2.3-5.7', 'M4 5v5h5'], s),
@@ -2458,6 +2462,63 @@
         background: var(--wb-bg); color: var(--wb-fg); font-size: 13px; outline: none; }
       .wb-modal-input:focus { border-color: var(--wb-accent); }
       .wb-modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+      /* 产物动作按钮（上传/分享）：slot 注入的三处（交付卡片 / review tab / 文档预览工具栏）容器自带间距；
+         --end 变体给「已编辑 N 个文件」卡片行的 DOM 注入用（推到行尾），--row 把按钮收到 20px 适配行高 */
+      .wb-cf-acts { display: inline-flex; flex: none; align-items: center; gap: 4px; white-space: nowrap; }
+      .wb-cf-acts--end { margin-left: auto; }
+      .wb-cf-acts--row .wb-cf-act { width: 20px; height: 20px; }
+      .wb-cf-act { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; border: 1px solid var(--dsw-alias-border-l2, rgba(0,0,0,.1));
+        border-radius: 5px; background: transparent; color: var(--dsw-alias-label-tertiary, #81858c);
+        cursor: pointer; transition: background .12s ease, color .12s ease; }
+      .wb-cf-act:hover { background: var(--dsw-alias-interactive-bg-hover, rgba(38,49,72,.06)); color: var(--dsw-alias-label-primary, #0f1115); }
+
+      /* 右侧栏「会话产物」页签（宿主的 sidebar.right.pane.tab 正文） */
+      .wb-stab { flex-direction: column; min-width: 0; }
+      .wb-stab-head { display: flex; align-items: center; justify-content: space-between; gap: 8px;
+        padding: 10px 10px 8px 12px; flex-shrink: 0; }
+      .wb-stab-title { display: flex; align-items: center; gap: 8px; min-width: 0;
+        font-size: 13px; font-weight: 600; color: var(--wb-fg); }
+      .wb-stab-ops { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
+      .wb-stab-note { margin: 0 12px 8px; padding: 6px 10px; border-radius: 6px; flex-shrink: 0;
+        font-size: 12px; color: var(--wb-warn); background: var(--wb-warn-bg); }
+      .wb-stab-list { flex: 1; min-height: 0; overflow-y: auto; padding: 0 6px 12px; }
+      /* 行 = 对话式交付卡片：白底描边、对话正文字号（14/24 + 13/18 副行） */
+      .wb-stab-row { display: flex; align-items: center; gap: 10px; padding: 9px 10px;
+        border: 1px solid var(--dsw-alias-border-l2, rgba(0,0,0,.1)); border-radius: 10px;
+        background: var(--dsw-alias-bg-layer-1, #fff); cursor: pointer; outline: none; }
+      .wb-stab-row + .wb-stab-row { margin-top: 8px; }
+      .wb-stab-row:hover, .wb-stab-row:focus-visible { background: var(--dsw-alias-card-fill-hover, var(--wb-hover)); }
+      .wb-stab-tile { flex: none; display: grid; place-items: center; width: 36px; height: 36px;
+        border-radius: 10px; background: var(--dsw-alias-card-fill, var(--wb-bg-sub)); }
+      .wb-stab-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+      .wb-stab-name { display: flex; align-items: center; gap: 8px; min-width: 0; }
+      .wb-stab-name .wb-filename { min-width: 0; overflow: hidden; text-overflow: ellipsis;
+        white-space: nowrap; font-size: var(--dsh-content-font-size, 14px);
+        line-height: calc(24px + var(--dsh-content-font-delta, 0px)); color: var(--wb-fg); }
+      .wb-stab-sub { display: flex; align-items: center; gap: 4px; min-width: 0;
+        font-size: var(--dsh-content-font-size-secondary, 13px);
+        line-height: calc(18px + var(--dsh-content-font-delta-secondary, 0px));
+        color: var(--wb-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      /* 上传/分享按钮：鼠标悬停或键盘聚焦到行内才出现；行点击预览逻辑不变 */
+      .wb-stab-row .wb-cf-acts { opacity: 0; transition: opacity .12s ease; }
+      .wb-stab-row:hover .wb-cf-acts, .wb-stab-row:focus-visible .wb-cf-acts,
+      .wb-stab-row:focus-within .wb-cf-acts { opacity: 1; }
+      .wb-stab-open { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px;
+        flex-shrink: 0; border-radius: 5px; color: var(--wb-dim); opacity: 0; transition: opacity .12s ease; }
+      .wb-stab-row:hover .wb-stab-open, .wb-stab-row:focus-visible .wb-stab-open,
+      .wb-stab-row:focus-within .wb-stab-open { opacity: 1; }
+      .wb-stab-empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+        gap: 6px; padding: 24px 20px; text-align: center; font-size: 13px; color: var(--wb-fg2); }
+      .wb-stab-empty-icon { color: var(--wb-dim); margin-bottom: 2px; }
+      .wb-stab-empty-sub { font-size: 12px; color: var(--wb-dim); line-height: 1.5; }
+      .wb-stab-scan { flex-shrink: 0; padding: 6px 14px 10px; font-size: 11px; color: var(--wb-dim); }
+      /* 顶部「会话产物」视图页：与对话正文同列宽/字体，整列透明底 */
+      .wb-stab-viewwrap { flex: 1; min-height: 0; display: flex; flex-direction: column;
+        width: 100%; padding: 16px calc(var(--dsh-composer-side-clearance, 16px) + 16px); overflow: hidden; }
+      .wb-stab--view { width: 100%; max-width: var(--dsh-chat-content-width, 748px); margin: 0 auto;
+        background: transparent; }
+      .wb-stab--view .wb-stab-head { padding: 0 2px 12px; }
+      .wb-stab--view .wb-stab-list { padding: 0 2px 12px; }
     `
 
     /* ── 会话产物气泡：右下角悬浮，几秒后自动消失（形态对齐 memory-watchdog 的 toast）── */
@@ -2472,11 +2533,16 @@
       style.id = NOTICE_STYLE_ID
       style.textContent =
         '@keyframes dsh-wb-notice-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}' +
-        '.wb-notice-card{pointer-events:auto;cursor:pointer;outline:none;box-shadow:0 4px 16px rgba(0,0,0,0.16);' +
+        '.wb-notice-card{pointer-events:auto;cursor:pointer;outline:none;position:relative;box-shadow:0 4px 16px rgba(0,0,0,0.16);' +
         'transition:box-shadow .15s ease,transform .15s ease}' +
         '.wb-notice-card:hover{box-shadow:0 6px 22px rgba(0,0,0,0.22);transform:translateY(-1px)}' +
         '.wb-notice-card:focus-visible{outline:2px solid #4c8dff;outline-offset:2px}' +
-        '.wb-notice-body{display:flex;gap:10px;align-items:flex-start;min-width:0}' +
+        '.wb-notice-body{display:flex;gap:10px;align-items:flex-start;min-width:0;padding-right:18px}' +
+        /* 关闭按钮：右上角，不改变卡片整体点击（打开资料库）的行为 */
+        '.wb-notice-close{position:absolute;top:6px;right:6px;display:inline-flex;align-items:center;justify-content:center;' +
+        'width:20px;height:20px;border-radius:5px;color:var(--dsw-alias-label-tertiary,#8b93a1);font-size:14px;line-height:1;' +
+        'cursor:pointer;transition:background .12s ease,color .12s ease}' +
+        '.wb-notice-close:hover,.wb-notice-close:focus-visible{background:var(--dsw-alias-bg-subtle,#f3f4f6);color:var(--dsw-alias-label-primary,#1f2328)}' +
         '.wb-notice-actions{display:flex;gap:6px;margin-top:7px;padding-left:38px}' +
         '.wb-notice-act{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 8px;' +
         'border:1px solid var(--dsw-alias-border-l2,#e5e7eb);border-radius:6px;background:transparent;' +
@@ -2493,6 +2559,218 @@
 
     function noticeLine(n) {
       return n.kind === 'relocated' ? '已归位到资料库 · ' + n.libPath : '已保存到资料库 · ' + n.libPath
+    }
+
+    /* ── 会话产物：顶部视图 tab + 右侧栏页签（共用一份数据）──
+       内容与资料库「本地产物」同源（GET /artifacts），按当前会话过滤；
+       点文件用宿主内置预览（sidebarRight.openResource）打开，表格/PDF/Office 都走宿主渲染器。 */
+    const SESSION_TAB_KIND = 'wb-session-artifacts'
+    const SESSION_TAB_ID = 'dsh-wb-desk/session-artifacts'
+
+    /* 新产物落库时广播（由 /notices 轮询顺带触发），已打开的视图/页签据此刷新列表 */
+    const artifactChangedListeners = new Set<() => void>()
+    function notifyArtifactChanged() {
+      for (const fn of [...artifactChangedListeners]) {
+        try { fn() } catch { /* 单个订阅异常不拖累其它 */ }
+      }
+    }
+
+    /* 按会话拉产物（顶部视图和右侧栏页签共用，避免两套刷新逻辑） */
+    function useSessionArtifacts(sessionId) {
+      const [items, setItems] = useState([])
+      const [phase, setPhase] = useState('loading')
+      const [error, setError] = useState('')
+      const [scanning, setScanning] = useState(false)
+      const [revision, setRevision] = useState(0)
+      const appliedSession = useRef('')
+
+      useEffect(() => {
+        let alive = true
+        /* 切会话时保留旧列表会串数据：会话变了先回到加载态 */
+        if (appliedSession.current !== sessionId) {
+          appliedSession.current = sessionId
+          setItems([])
+          setPhase('loading')
+        }
+        api('/artifacts')
+          .then(b => {
+            if (!alive) return
+            const mine = (b.items || [])
+              .filter((a: any) => a && a.sessionId === sessionId)
+              .sort((a: any, b2: any) => (Date.parse(b2.time) || 0) - (Date.parse(a.time) || 0))
+            setItems(mine)
+            setScanning(!!b.scanning)
+            setPhase('ready')
+          })
+          .catch(e => {
+            if (!alive) return
+            setError(e && e.message ? e.message : '加载失败')
+            setPhase('error')
+          })
+        return () => { alive = false }
+      }, [sessionId, revision])
+
+      useEffect(() => {
+        const fn = () => setRevision(n => n + 1)
+        artifactChangedListeners.add(fn)
+        return () => { artifactChangedListeners.delete(fn) }
+      }, [])
+
+      /* 历史回填还在扫描：稍后再拉一次补齐（不常驻轮询 /artifacts） */
+      useEffect(() => {
+        if (!scanning) return
+        const t = setTimeout(() => setRevision(n => n + 1), 3000)
+        return () => clearTimeout(t)
+      }, [scanning, items.length])
+
+      return { items, phase, error, scanning, reload: () => setRevision(n => n + 1) }
+    }
+
+    /* 行内两个动作：上传到资料库云端 / 生成 7 天分享链接（云同步与预览页共用 cloudAction） */
+    function CloudIconActions(props) {
+      const path = props.path || ''
+      if (!path) return null
+      const act = (kind, icon, title) => h('span', {
+        className: 'wb-cf-act', role: 'button', tabIndex: 0, title,
+        onClick: (e) => {
+          e.stopPropagation(); e.preventDefault()
+          cloudAction(path, kind)
+        },
+        onKeyDown: (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.stopPropagation(); e.preventDefault()
+            cloudAction(path, kind)
+          }
+        },
+      }, icon(props.size || 13))
+      return h('span', { className: 'wb-cf-acts wb-cf-acts--end wb-cf-acts--row' },
+        act('upload', Icon.upload, '上传到资料库云端'),
+        act('share', Icon.share, '生成 7 天有效的分享链接并复制'))
+    }
+
+
+    /* Session 作用域的 dsh-resource 文件地址（与官方 fileAddressFor 同形；保留盘符冒号） */
+    function fileAddressFor(sessionId, absPath) {
+      const norm = String(absPath || '').replace(/\\/g, '/')
+      const encoded = norm.split('/')
+        .map(seg => encodeURIComponent(seg).replace(/%3A/gi, ':'))
+        .join('/')
+      return 'dsh-resource://file/session/' + encodeURIComponent(sessionId) + '/' + encoded
+    }
+
+    function SessionArtifactsIcon({ size = 24 }: { size?: number }) {
+      return h('svg', {
+        width: size, height: size, viewBox: '0 0 24 24', fill: 'none',
+        'aria-hidden': true, style: { display: 'block' },
+      },
+        h('path', {
+          d: 'M7 3.5h6.6L18 7.9V19a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 6 19V5a1.5 1.5 0 0 1 1-1.5z',
+          stroke: 'currentColor', 'stroke-width': 1.6, 'stroke-linejoin': 'round',
+        }),
+        h('path', {
+          d: 'M13.3 3.8v4.4h4.5M9 12.4h6M9 15.7h6',
+          stroke: 'currentColor', 'stroke-width': 1.6, 'stroke-linecap': 'round', 'stroke-linejoin': 'round',
+        }))
+    }
+
+    function SessionArtifactsTab(props) {
+      const sessionId = props.sessionId
+      const { items, phase, error, scanning, reload } = useSessionArtifacts(sessionId)
+      const [note, setNote] = useState('')
+      const noteTimer = useRef(null)
+
+      const say = (text) => {
+        setNote(text)
+        if (noteTimer.current) clearTimeout(noteTimer.current)
+        noteTimer.current = setTimeout(() => setNote(''), 3200)
+      }
+      useEffect(() => () => { if (noteTimer.current) clearTimeout(noteTimer.current) }, [])
+
+      const openFile = (a) => {
+        const abs = a && (a.abs || a.sourcePath || a.libPath)
+        if (!abs) { say('拿不到这个文件的路径'); return }
+        try {
+          props.openPreview(sessionId, abs)
+        } catch (e) {
+          say(e && e.message ? e.message : '右侧预览不可用，请升级 DSH')
+        }
+      }
+
+      const tagOf = (a) => a.kind === 'pending' ? '待确认' : a.kind === 'relocated' ? '已归位' : '会话产物'
+
+      const renderRow = (a, i) => {
+        const full = a.abs || a.sourcePath || a.libPath || ''
+        const name = String(full).split(/[\\/]/).pop() || '未命名文件'
+        return h('div', {
+          key: (a.sessionId || '') + '|' + full + '|' + i,
+          className: 'wb-stab-row', role: 'button', tabIndex: 0, title: full,
+          onClick: () => openFile(a),
+          onKeyDown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openFile(a) } },
+        },
+          h('span', { className: 'wb-stab-tile' }, fileIcon(name, 22)),
+          h('div', { className: 'wb-stab-main' },
+            h('div', { className: 'wb-stab-name' },
+              h('span', { className: 'wb-filename' }, name),
+              h('span', { className: 'wb-tag' + (a.kind === 'pending' ? ' warn' : '') }, tagOf(a))),
+            h('div', { className: 'wb-stab-sub' },
+              h('span', null, typeLabel(name)),
+              h('span', null, '·'),
+              h('span', null, fmtTime(Date.parse(a.time) || 0)),
+              a.size ? h('span', null, '·') : null,
+              a.size ? h('span', null, fmtSize(a.size)) : null)),
+          h(CloudIconActions, { path: full }),
+          h('span', { className: 'wb-stab-open', title: '在右侧预览' }, Icon.doc(15)))
+      }
+
+      const loadingRows = h('div', { className: 'wb-stab-list' },
+        Array.from({ length: 5 }, (_, i) => h('div', { className: 'wb-stab-row', key: i },
+          h('span', { className: 'wb-stab-tile' }, h('span', { className: 'wb-skel-block wb-skel-icon' })),
+          h('div', { className: 'wb-stab-main' },
+            h('span', { className: 'wb-skel-block', style: { width: (120 + (i * 53) % 140) + 'px', height: 12 } }),
+            h('span', { className: 'wb-skel-block', style: { width: 170, height: 9, marginTop: 6 } })))))
+
+      const body = phase === 'loading' ? loadingRows
+        : phase === 'error' ? h('div', { className: 'wb-stab-empty' },
+            h('div', null, '会话产物加载失败'),
+            h('div', { className: 'wb-stab-empty-sub' }, error),
+            h('button', { className: 'wb-mini-btn', onClick: () => reload() }, '重试'))
+        : items.length === 0 ? h('div', { className: 'wb-stab-empty' },
+            h('div', { className: 'wb-stab-empty-icon' }, Icon.robot(34)),
+            h('div', null, '本对话还没有产物'),
+            h('div', { className: 'wb-stab-empty-sub' }, 'Agent 新增或修改的文件会出现在这里，点开即可在右侧预览'))
+        : h('div', { className: 'wb-stab-list' }, items.map(renderRow))
+
+      return h('div', { className: 'wb-panel wb-stab' + (props.variant === 'view' ? ' wb-stab--view' : '') },
+        /* 顶部视图页不显示标题/刷新/去资料库这排：列表本身就说明内容，刷新由产物广播与补扫驱动 */
+        props.variant !== 'view' && h('div', { className: 'wb-stab-head' },
+          h('div', { className: 'wb-stab-title' },
+            '会话产物',
+            phase === 'ready' && items.length > 0 && h('span', { className: 'wb-pill' }, items.length + ' 个')),
+          h('div', { className: 'wb-stab-ops' },
+            h('span', {
+              className: 'wb-icon-btn', title: '刷新', role: 'button', tabIndex: 0,
+              onClick: () => reload(),
+              onKeyDown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); reload() } },
+            }, Icon.refresh(15)),
+            h('span', {
+              className: 'wb-icon-btn', title: '在资料库「本地产物」中查看', role: 'button', tabIndex: 0,
+              onClick: () => { try { props.openLibrary(sessionId) } catch { /* 布局服务不可用时静默 */ } },
+              onKeyDown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); try { props.openLibrary(sessionId) } catch { /* 同上 */ } } },
+            }, Icon.folder(15)))),
+        note && h('div', { className: 'wb-stab-note' }, note),
+        body,
+        scanning && h('div', { className: 'wb-stab-scan' }, '正在补扫历史产物…'))
+    }
+
+    /* 顶部「对话 / 运行轨迹」那一行的「会话产物」页：内容同右侧栏页签（同一组件） */
+    function ConversationArtifactsView(props) {
+      return h('div', { className: 'wb-stab-viewwrap' },
+        h(SessionArtifactsTab, {
+          sessionId: props.sessionId,
+          openPreview: props.openPreview,
+          openLibrary: props.openLibrary,
+          variant: 'view',
+        }))
     }
 
     function FileNoticeToasts({ onOpen }: { onOpen?: (item: any) => void }) {
@@ -2560,6 +2838,7 @@
           seen.current.id = data.lastId
           const fresh = (data.items || []).slice(-NOTICE_MAX)
           if (!fresh.length) return
+          notifyArtifactChanged()
           setItems(cur => cur.concat(fresh.map(n => ({ ...n, key: 'n' + n.id }))).slice(-NOTICE_MAX))
           for (const n of fresh) {
             const key = 'n' + n.id
@@ -2615,6 +2894,14 @@
           animation: 'dsh-wb-notice-in .18s ease-out',
         },
       },
+        h('span', {
+          className: 'wb-notice-close', role: 'button', tabIndex: 0,
+          title: '关闭', 'aria-label': '关闭',
+          onClick: e => { e.stopPropagation(); dismiss(item.key) },
+          onKeyDown: e => {
+            if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); e.preventDefault(); dismiss(item.key) }
+          },
+        }, '×'),
         h('div', { className: 'wb-notice-body' },
           fileIcon(item.name, 28),
           h('div', { style: { minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 } },
@@ -2639,6 +2926,132 @@
           }, Icon.folder(13), '打开文件夹')),
         actErrId === item.id && h('div', { className: 'wb-notice-err' }, '无法打开所在文件夹，文件可能已被移动或删除'),
       )))
+    }
+
+    /* 产物动作反馈：fixed 浮层挂 document.body（docked 容器会裁剪 fixed），单实例复用 */
+    let wbToastTimer = null
+    const wbSay = (text) => {
+      if (typeof document === 'undefined' || !document.body) return
+      let el = document.getElementById('wb-cf-toast')
+      if (!el) {
+        el = document.createElement('div')
+        el.id = 'wb-cf-toast'
+        el.style.cssText = 'position:fixed;left:50%;bottom:72px;transform:translateX(-50%);z-index:2147483002;' +
+          'padding:8px 16px;border-radius:8px;background:var(--dsw-alias-bg-elevated,#fff);' +
+          'border:1px solid var(--dsw-alias-border-l2,#e5e7eb);font-size:13px;box-shadow:0 4px 16px rgba(0,0,0,.12);' +
+          'color:var(--dsw-alias-label-primary,#0f1115);pointer-events:none;max-width:70vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap'
+        document.body.appendChild(el)
+      }
+      el.textContent = text
+      if (wbToastTimer) clearTimeout(wbToastTimer)
+      wbToastTimer = setTimeout(() => { if (el) el.remove() }, 3200)
+    }
+
+    /* 产物文件的上传/分享动作（四处载体共用） */
+    const cloudAction = (path, action) => {
+      if (!path) { wbSay('拿不到文件路径，无法操作'); return }
+      wbSay(action === 'upload' ? '正在上传…' : '正在生成分享链接…')
+      const route = action === 'upload' ? '/cloud/push' : '/share'
+      post(route, { path, abs: true })
+        .then(b => {
+          if (action === 'upload') { wbSay('已上传到云端：' + String(b.path || path).split('/').pop()); return }
+          const done = () => wbSay('分享链接已复制（7 天有效）')
+          if (navigator.clipboard) navigator.clipboard.writeText(b.url).then(done, () => wbSay('链接已生成但复制失败，请手动复制：' + b.url))
+          else wbSay('链接已生成但复制失败，请手动复制：' + b.url)
+        })
+        .catch(e => wbSay(/未配置|还没配置/.test(e.message || '') ? '先配置云同步' : (action === 'upload' ? '上传失败：' : '分享失败：') + e.message))
+    }
+
+    /* ── 会话产物的上传/分享按钮，四处载体的路径来源各不同 ──
+       1. 交付卡片（slot deliverables.file.actions）：props 不给路径，读卡片 DOM 的 button[title]（= 绝对路径）
+       2. 改动文件 review tab（slot deliverables.review.file.actions）：读头部 [data-review-file]，配 useSessions 的 cwd 拼绝对路径
+       3. 文档预览工具栏（slot sidebar.right.tab.document.actions）：owner 直接给 absolutePath
+       4. 「已编辑 N 个文件」卡片行：官方没有 slot，走下方的 DOM 注入器 */
+    const mkAct = (icon, title, run) => h('span', {
+      className: 'wb-cf-act', role: 'button', tabIndex: 0, title,
+      onClick: (e) => { e.stopPropagation(); e.preventDefault(); run(e.currentTarget) },
+      onKeyDown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); e.preventDefault(); run(e.currentTarget) } },
+    }, icon)
+    const actButtons = (run) => h('span', { className: 'wb-cf-acts' },
+      mkAct(Icon.upload(13), '上传到资料库云端', (el) => run(el, 'upload')),
+      mkAct(Icon.share(13), '生成 7 天有效的分享链接并复制', (el) => run(el, 'share')))
+
+    function PresentedFileActions() {
+      return actButtons((el, action) => {
+        const card = el && el.closest ? el.closest('[data-presented-file]') : null
+        const pathEl = card && card.querySelector('button[title]')
+        cloudAction(pathEl ? pathEl.getAttribute('title') : '', action)
+      })
+    }
+
+    /* 相对路径拼 cwd（对齐宿主 resolveWorkspacePath：绝对路径原样，否则接 cwd） */
+    const toAbsPath = (cwd, p) => {
+      p = String(p || '')
+      if (!p) return ''
+      if (/^([A-Za-z]:[\\/]|\\\\|\/)/.test(p)) return p
+      return cwd ? String(cwd).replace(/[\\/]+$/, '') + '/' + p : p
+    }
+
+    function ReviewFileActions(props) {
+      let cwd
+      try { cwd = props.useSessions && props.sessionId ? props.useSessions(s => s.byId && s.byId[props.sessionId] && s.byId[props.sessionId].cwd) : undefined } catch { cwd = undefined }
+      return actButtons((el, action) => {
+        const root = el && el.closest ? el.closest('[data-changes-review]') : null
+        const sel = root && root.querySelector('[data-review-file]')
+        cloudAction(toAbsPath(cwd, sel ? sel.getAttribute('data-review-file') : ''), action)
+      })
+    }
+
+    function DocPreviewActions(props) {
+      return actButtons((el, action) => cloudAction(props.absolutePath || '', action))
+    }
+
+    /* 「已编辑 N 个文件」卡片没有官方 slot：DOM 注入。行的 aria-describedby 指向同一 li 里
+       藏着 resolveWorkspacePath 绝对路径的隐藏 span；按钮只 append 到行尾，不动宿主已有子节点，
+       React 重渲整行（展开/收起）后由 MutationObserver 重新注入。 */
+    const svgMarkup = (paths, size) =>
+      '<svg width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;display:block">' +
+      paths.map(d => '<path d="' + d + '"/>').join('') + '</svg>'
+    const startChangedFilesInjector = () => {
+      const w = window as any
+      if (w.__wbCfInjector) return
+      w.__wbCfInjector = true
+      const enhance = (btn) => {
+        if (!(btn instanceof HTMLElement) || btn.dataset.wbActs) return
+        const descId = btn.getAttribute('aria-describedby')
+        if (!descId) return
+        const pathEl = document.getElementById(descId)
+        const path = pathEl && pathEl.textContent ? pathEl.textContent.trim() : ''
+        if (!/^([A-Za-z]:[\\/]|\/)/.test(path)) return
+        btn.dataset.wbActs = '1'
+        const mk = (svg, title, action) => {
+          const s = document.createElement('span')
+          s.className = 'wb-cf-act'
+          s.setAttribute('role', 'button')
+          s.tabIndex = 0
+          s.title = title
+          s.innerHTML = svg
+          const run = (e) => { e.stopPropagation(); e.preventDefault(); cloudAction(path, action) }
+          s.addEventListener('click', run)
+          s.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') run(e) })
+          return s
+        }
+        const acts = document.createElement('span')
+        acts.className = 'wb-cf-acts wb-cf-acts--end wb-cf-acts--row'
+        acts.appendChild(mk(svgMarkup(UPLOAD_PATHS, 13), '上传到资料库云端', 'upload'))
+        acts.appendChild(mk(svgMarkup(SHARE_PATHS, 13), '生成 7 天有效的分享链接并复制', 'share'))
+        btn.appendChild(acts)
+      }
+      const scan = (root) => {
+        if (!(root instanceof HTMLElement)) return
+        if (root.matches('[data-changed-files] button[aria-describedby]')) enhance(root)
+        root.querySelectorAll('[data-changed-files] button[aria-describedby]').forEach(enhance)
+      }
+      const mo = new MutationObserver(muts => {
+        for (const m of muts) m.addedNodes.forEach(n => scan(n))
+      })
+      scan(document.body)
+      mo.observe(document.body, { childList: true, subtree: true })
     }
 
     function apply(ctx) {
@@ -2682,6 +3095,73 @@
         ctx.slots.register(
           { name: 'shell.overlay', id: 'dsh-wb-desk.notices' },
           () => h(FileNoticeToasts, { onOpen: openArtifactNav })))
+      /* 交付文件横向卡片：官方 slot 加上传/分享按钮 */
+      ctx.slots.inject('deliverables.file.actions', () =>
+        ctx.slots.register(
+          { name: 'deliverables.file.actions', id: 'dsh-wb-desk' },
+          (props) => h(PresentedFileActions, props)))
+      /* 改动文件 review tab 工具位：同一组按钮 */
+      ctx.slots.inject('deliverables.review.file.actions', () =>
+        ctx.slots.register(
+          { name: 'deliverables.review.file.actions', id: 'dsh-wb-desk' },
+          (props) => h(ReviewFileActions, props)))
+      /* 文档预览工具栏（交付卡片/行内链接点开的 DSH 内浏览页）：owner 直接给 absolutePath */
+      ctx.slots.inject('sidebar.right.tab.document.actions', () =>
+        ctx.slots.register(
+          { name: 'sidebar.right.tab.document.actions', id: 'dsh-wb-desk' },
+          (props) => h(DocPreviewActions, props)))
+      /* 「已编辑 N 个文件」卡片行：无官方 slot，走 DOM 注入 */
+      if (typeof document !== 'undefined' && document.body) startChangedFilesInjector()
+      /* 右侧栏页签：顶部 tab 条的引导页新增「会话产物」入口；页签内容与资料库「本地产物」
+         同源，点文件交给宿主内置预览（表格 / PDF / Office 都走宿主的渲染器）。 */
+      if (typeof ctx.inject === 'function') {
+        ctx.inject(['sidebarRightTabs', 'sidebarRight'], (sctx) => {
+          const tabs = sctx.sidebarRightTabs
+          const right = sctx.sidebarRight
+          if (!tabs || !sctx.slots) return
+          const offType = tabs.register({
+            id: SESSION_TAB_ID,
+            kind: SESSION_TAB_KIND,
+            title: () => '会话产物',
+            guide: [{
+              id: 'artifacts',
+              order: 15,
+              title: () => '会话产物',
+              description: () => '本对话新增/修改的文件，点开在右侧预览',
+              icon: SessionArtifactsIcon,
+            }],
+          })
+          if (typeof sctx.effect === 'function') sctx.effect(() => () => { offType() }, 'dsh-wb-desk: session-artifacts tab')
+          sctx.slots.inject('sidebar.right.pane.tab', () => sctx.slots.register(
+            { name: 'sidebar.right.pane.tab', key: SESSION_TAB_ID },
+            (props) => h(SessionArtifactsTab, {
+              sessionId: props.sessionId,
+              openPreview: (sid, abs) => {
+                if (!right || typeof right.openResource !== 'function') throw new Error('当前 DSH 版本没有右侧预览服务')
+                right.openResource(fileAddressFor(sid, abs))
+              },
+              openLibrary: (sid) => openArtifactNav({ sessionId: sid }),
+            })))
+          /* 顶部「对话 / 运行轨迹」页签行：注册「会话产物」视图，内容复用同一组件。
+             order 5 让对话（默认视图）仍在最前；页面本身不碰宿主的消息滚动容器。 */
+          sctx.slots.inject('conversation.view', () => sctx.slots.register(
+            {
+              name: 'conversation.view',
+              id: 'dsh-wb-desk/artifacts',
+              order: 5,
+              label: () => '会话产物',
+              inject: (sessionId) => ({ sessionId }),
+            },
+            (props) => h(ConversationArtifactsView, {
+              sessionId: props.sessionId,
+              openPreview: (sid, abs) => {
+                if (!right || typeof right.openResource !== 'function') throw new Error('当前 DSH 版本没有右侧预览服务')
+                right.openResource(fileAddressFor(sid, abs))
+              },
+              openLibrary: (sid) => openArtifactNav({ sessionId: sid }),
+            })))
+        })
+      }
     }
 
     return { name: 'dsh-wb-desk', inject: ['slots'], apply }

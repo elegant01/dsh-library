@@ -355,9 +355,10 @@ export function registerRoutes(ctx: WebContext): void {
                 const meta = metas.get(item.sessionId)
                 // inbox 不进我的资料的树，大小/时间由这里直接补齐；没归位的产物退回读源文件
                 let st
-                try { st = statSync(join(LIBRARY_ROOT, item.libPath)) } catch { st = undefined }
+                let abs = resolve(LIBRARY_ROOT, item.libPath)
+                try { st = statSync(abs) } catch { st = undefined }
                 if (!st && typeof item.sourcePath === 'string') {
-                  try { st = statSync(item.sourcePath) } catch { st = undefined }
+                  try { st = statSync(item.sourcePath); abs = item.sourcePath } catch { st = undefined }
                 }
                 return {
                   ...item,
@@ -365,6 +366,8 @@ export function registerRoutes(ctx: WebContext): void {
                   title: meta?.title || undefined,
                   size: st?.isFile() ? st.size : undefined,
                   mtime: st?.mtimeMs,
+                  /* 绝对路径：右侧栏预览按 session 资源地址打开（库内副本优先，缺失时退回源文件） */
+                  abs,
                 }
               })
               // 历史回填：遍历全部会话日志解析 write/edit 调用（后台增量索引，本次返回缓存视图）
@@ -376,7 +379,7 @@ export function registerRoutes(ctx: WebContext): void {
                 let st
                 try { st = statSync(e.sourcePath) } catch { continue } // 文件已删的不展示
                 if (!st.isFile()) continue
-                derived.push({ ...e, kind: 'session-file' as const, size: st.size, mtime: st.mtimeMs })
+                derived.push({ ...e, kind: 'session-file' as const, size: st.size, mtime: st.mtimeMs, abs: e.sourcePath })
               }
               sendJson(res, 200, { items: [...enriched, ...derived], scanning })
               return

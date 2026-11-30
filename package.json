@@ -1,7 +1,7 @@
 {
   "name": "dsh-wb-desk",
   "displayName": "DSH 资料库",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Agent 原生产物空间：分级写入（新建自动归位 / 修改待确认）+ 固定修订引用。对标 WorkBuddy 资料库的 DSH 插件。",
   "author": "elegant01",
   "type": "module",
