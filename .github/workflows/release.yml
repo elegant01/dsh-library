@@ -1,6 +1,6 @@
 name: Publish Package
 
-# 发布 dsh-wb-desk：
+# 发布 @elegant01/dsh-library：
 #   - npmjs：push main 且版本号是新的就自动发布（OIDC trusted publisher，免 token/OTP）
 #   - GitHub Release：push v* 标签时，按 CHANGELOG 对应版本段落自动建 Release
 #
@@ -8,7 +8,7 @@ name: Publish Package
 #   1. 新包第一次必须手动发布（npm 不认可尚不存在的包的 trusted publisher）：
 #         npm publish --allow-publish
 #   2. 在 npmjs.com 的包设置页配置 Trusted Publisher：
-#         GitHub Actions / elegant01 / dsh-wb-desk / release.yml
+#         GitHub Actions / elegant01 / dsh-library / release.yml
 #   3. 之后 push main 即自动发布，并带 npm provenance。
 #
 # 注意：两个触发路径可能同时命中（打 tag 前刚 push 过 main），用 concurrency
@@ -46,16 +46,23 @@ jobs:
         id: check
         run: |
           VERSION="$(node -p "require('./package.json').version")"
+          # 新包在 npm 上尚不存在时无法走 OIDC 首发（首发必须手动 npm publish），
+          # 这里直接跳过并告警，避免 main 上每次 push 都把发布 job 跑红。
+          if ! npm view "@elegant01/dsh-library" version --registry=https://registry.npmjs.org/ >/dev/null 2>&1; then
+            echo "::warning::@elegant01/dsh-library 尚未在 npm 首发，跳过自动发布；请手动 npm publish 并配置 Trusted Publisher"
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           for i in 1 2 3 4 5; do
-            if npm view "dsh-wb-desk@$VERSION" version --registry=https://registry.npmjs.org/ >/dev/null 2>&1; then
+            if npm view "@elegant01/dsh-library@$VERSION" version --registry=https://registry.npmjs.org/ >/dev/null 2>&1; then
               echo "exists=true" >> "$GITHUB_OUTPUT"
-              echo "npm 上已有 dsh-wb-desk@$VERSION，跳过发布"
+              echo "npm 上已有 @elegant01/dsh-library@$VERSION，跳过发布"
               exit 0
             fi
             sleep $((i * 5))
           done
           echo "exists=false" >> "$GITHUB_OUTPUT"
-          echo "准备发布 dsh-wb-desk@$VERSION"
+          echo "准备发布 @elegant01/dsh-library@$VERSION"
       - name: Publish with provenance
         if: steps.check.outputs.exists == 'false'
         run: |
@@ -65,8 +72,8 @@ jobs:
           code=$?
           if [ $code -ne 0 ]; then
             # 发布报错但版本已在 npm 上 = registry 传播延迟导致的误报，视为成功
-            if npm view "dsh-wb-desk@$VERSION" version --registry=https://registry.npmjs.org/ >/dev/null 2>&1; then
-              echo "发布命令报错，但 npm 上已有 dsh-wb-desk@$VERSION，视为成功"
+            if npm view "@elegant01/dsh-library@$VERSION" version --registry=https://registry.npmjs.org/ >/dev/null 2>&1; then
+              echo "发布命令报错，但 npm 上已有 @elegant01/dsh-library@$VERSION，视为成功"
               exit 0
             fi
             exit $code
@@ -90,11 +97,10 @@ jobs:
           scope: '@elegant01'
       - run: npm ci
       - run: npm run build
-      - name: Retag as scoped package for GitHub Packages
-        # GitHub Packages 不接受无 scope 包名，仅在 CI 里临时改名为 @elegant01/dsh-wb-desk；
+      - name: Point to GitHub Packages registry
+        # 包名本身已是 @elegant01/dsh-library，只需把发布地址切到 GitHub Packages；
         # publishConfig.registry 也要一起改，否则会按 package.json 里的 npmjs 地址发布。
         run: |
-          npm pkg set name="@elegant01/dsh-wb-desk"
           npm pkg set publishConfig.registry="https://npm.pkg.github.com/"
       - run: npm publish
         env:
@@ -128,5 +134,5 @@ jobs:
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             echo "Release $GITHUB_REF_NAME 已存在，跳过"
           else
-            gh release create "$GITHUB_REF_NAME" --title "dsh-wb-desk $GITHUB_REF_NAME" --notes-file release-notes.md
+            gh release create "$GITHUB_REF_NAME" --title "dsh-library $GITHUB_REF_NAME" --notes-file release-notes.md
           fi

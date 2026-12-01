@@ -1,5 +1,5 @@
 /**
- * dsh-wb-desk 网页客户端：侧栏「资料库」图标 + 主面板。
+ * dsh-library 网页客户端：侧栏「资料库」图标 + 主面板。
  *
  * UI 按 WorkBuddy「资料库」真实结构复刻（2026-11-19 用户对照 WorkBuddy 客户端口述校正）：
  *   - 左侧菜单：新建（菜单项，下拉出文档/表格/网页/文件夹）/ 最近访问 / 本地产物 / 我的资料 / 待确认（徽标）
@@ -8,15 +8,15 @@
  *   - 本地产物：点开为覆盖整页的弹层——左上角「返回资料库」，下方筛选区 +
  *     表头，内容按 工作区 → 会话 分组列出 Agent 产物；点文件右侧滑出抽屉预览
  *   - 待确认：Agent 修改已有文件的审阅队列，行内接受/拒绝
- * 数据来自同源 /dsh-wb-desk/*（host 半 src/routes.ts 注册的路由）。
+ * 数据来自同源 /dsh-library/*（host 半 src/routes.ts 注册的路由）。
  */
 window.__ModuleLoader__.load({
-    id: 'dsh-wb-desk',
+    id: 'dsh-library',
     factory: (require) => {
         const React = require('react');
         const h = React.createElement;
         const { useState, useEffect, useCallback, useRef, useMemo } = React;
-        const API = '/dsh-wb-desk';
+        const API = '/dsh-library';
         async function api(path, options = {}) {
             const res = await fetch(API + path, options);
             const body = await res.json();
@@ -2806,7 +2806,7 @@ window.__ModuleLoader__.load({
         const NOTICE_POLL_MS = 1500;
         const NOTICE_TTL_MS = 8000;
         const NOTICE_MAX = 4;
-        const NOTICE_STYLE_ID = 'dsh-wb-desk-notice-style';
+        const NOTICE_STYLE_ID = 'dsh-library-notice-style';
         function ensureNoticeStyle() {
             if (typeof document === 'undefined' || !document.head || document.getElementById(NOTICE_STYLE_ID))
                 return;
@@ -2843,7 +2843,7 @@ window.__ModuleLoader__.load({
            内容与资料库「本地产物」同源（GET /artifacts），按当前会话过滤；
            点文件用宿主内置预览（sidebarRight.openResource）打开，表格/PDF/Office 都走宿主渲染器。 */
         const SESSION_TAB_KIND = 'wb-session-artifacts';
-        const SESSION_TAB_ID = 'dsh-wb-desk/session-artifacts';
+        const SESSION_TAB_ID = 'dsh-library/session-artifacts';
         /* 新产物落库时广播（由 /notices 轮询顺带触发），已打开的视图/页签据此刷新列表 */
         const artifactChangedListeners = new Set();
         function notifyArtifactChanged() {
@@ -3372,7 +3372,7 @@ window.__ModuleLoader__.load({
                 };
                 artifactNav.pending = intent;
                 try {
-                    uiLayout?.selectPanel?.('dsh-wb-desk');
+                    uiLayout?.selectPanel?.('dsh-library');
                 }
                 catch { /* 不可用时 LibraryPage 若已挂载仍会接住意图 */ }
                 for (const fn of [...artifactNav.listeners]) {
@@ -3384,20 +3384,20 @@ window.__ModuleLoader__.load({
             };
             ctx.effect(() => {
                 const style = document.createElement('style');
-                style.setAttribute('data-plugin', 'dsh-wb-desk');
+                style.setAttribute('data-plugin', 'dsh-library');
                 style.textContent = THEME_CSS;
                 document.head.appendChild(style);
                 return () => { style.remove(); };
-            }, 'dsh-wb-desk: theme');
-            ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: 'dsh-wb-desk' }, () => h(LibraryPage, { uiWorkspace })));
-            ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({ name: 'sidebar.panellist', id: 'dsh-wb-desk', order: 36, label: () => '资料库' }, PanelIcon));
-            ctx.slots.inject('shell.overlay', () => ctx.slots.register({ name: 'shell.overlay', id: 'dsh-wb-desk.notices' }, () => h(FileNoticeToasts, { onOpen: openArtifactNav })));
+            }, 'dsh-library: theme');
+            ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: 'dsh-library' }, () => h(LibraryPage, { uiWorkspace })));
+            ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({ name: 'sidebar.panellist', id: 'dsh-library', order: 36, label: () => '资料库' }, PanelIcon));
+            ctx.slots.inject('shell.overlay', () => ctx.slots.register({ name: 'shell.overlay', id: 'dsh-library.notices' }, () => h(FileNoticeToasts, { onOpen: openArtifactNav })));
             /* 交付文件横向卡片：官方 slot 加上传/分享按钮 */
-            ctx.slots.inject('deliverables.file.actions', () => ctx.slots.register({ name: 'deliverables.file.actions', id: 'dsh-wb-desk' }, (props) => h(PresentedFileActions, props)));
+            ctx.slots.inject('deliverables.file.actions', () => ctx.slots.register({ name: 'deliverables.file.actions', id: 'dsh-library' }, (props) => h(PresentedFileActions, props)));
             /* 改动文件 review tab 工具位：同一组按钮 */
-            ctx.slots.inject('deliverables.review.file.actions', () => ctx.slots.register({ name: 'deliverables.review.file.actions', id: 'dsh-wb-desk' }, (props) => h(ReviewFileActions, props)));
+            ctx.slots.inject('deliverables.review.file.actions', () => ctx.slots.register({ name: 'deliverables.review.file.actions', id: 'dsh-library' }, (props) => h(ReviewFileActions, props)));
             /* 文档预览工具栏（交付卡片/行内链接点开的 DSH 内浏览页）：owner 直接给 absolutePath */
-            ctx.slots.inject('sidebar.right.tab.document.actions', () => ctx.slots.register({ name: 'sidebar.right.tab.document.actions', id: 'dsh-wb-desk' }, (props) => h(DocPreviewActions, props)));
+            ctx.slots.inject('sidebar.right.tab.document.actions', () => ctx.slots.register({ name: 'sidebar.right.tab.document.actions', id: 'dsh-library' }, (props) => h(DocPreviewActions, props)));
             /* 「已编辑 N 个文件」卡片行：无官方 slot，走 DOM 注入 */
             if (typeof document !== 'undefined' && document.body)
                 startChangedFilesInjector();
@@ -3422,7 +3422,7 @@ window.__ModuleLoader__.load({
                             }],
                     });
                     if (typeof sctx.effect === 'function')
-                        sctx.effect(() => () => { offType(); }, 'dsh-wb-desk: session-artifacts tab');
+                        sctx.effect(() => () => { offType(); }, 'dsh-library: session-artifacts tab');
                     sctx.slots.inject('sidebar.right.pane.tab', () => sctx.slots.register({ name: 'sidebar.right.pane.tab', key: SESSION_TAB_ID }, (props) => h(SessionArtifactsTab, {
                         sessionId: props.sessionId,
                         openPreview: (sid, abs) => {
@@ -3436,7 +3436,7 @@ window.__ModuleLoader__.load({
                        order 5 让对话（默认视图）仍在最前；页面本身不碰宿主的消息滚动容器。 */
                     sctx.slots.inject('conversation.view', () => sctx.slots.register({
                         name: 'conversation.view',
-                        id: 'dsh-wb-desk/artifacts',
+                        id: 'dsh-library/artifacts',
                         order: 5,
                         label: () => '会话产物',
                         inject: (sessionId) => ({ sessionId }),
@@ -3452,6 +3452,6 @@ window.__ModuleLoader__.load({
                 });
             }
         }
-        return { name: 'dsh-wb-desk', inject: ['slots'], apply };
+        return { name: 'dsh-library', inject: ['slots'], apply };
     },
 });

@@ -1,4 +1,4 @@
-# dsh-wb-desk · Library
+# dsh-library · Library
 
 English | [中文](./README.md)
 
@@ -38,14 +38,22 @@ An artifact space for agents: instead of scattering generated files across sessi
 ## Install
 
 ```
-dsh plugin --profile desktop add github:elegant01/dsh-wb-desk
+dsh plugin --profile desktop add @elegant01/dsh-library
+```
+
+or install straight from GitHub:
+
+```
+dsh plugin --profile desktop add github:elegant01/dsh-library
 ```
 
 Fully quit DSH (including the tray background process) and restart.
 
+> The unscoped `dsh-library` on npm is a different retrieval plugin (PerryLink); this plugin is published as `@elegant01/dsh-library`.
+
 ## Data and privacy
 
-- Files live under `$DSH_HOME/library/` (override with `DSH_WB_DESK_ROOT`) and can be opened by any program
+- Files live under `$DSH_HOME/library/` (override with `DSH_LIBRARY_ROOT`, the old `DSH_WB_DESK_ROOT` still works) and can be opened by any program
 - Pending queue, pin snapshots and artifact index are stored in `library/.dsh-library/` and excluded from cloud sync
 - Cloud sync only uploads files in "My files"; `inbox/` and session artifacts are not uploaded
 - No telemetry
@@ -56,7 +64,7 @@ Fully quit DSH (including the tray background process) and restart.
 - No real-time collaboration or shared spaces
 - No RAG / vector search
 - No in-browser Office editing (use the empty templates with your local Office)
-- Unrelated to `dsh-wb` (WorkBuddy bridge) and `dsh-desk` (desktop edition); the similar names are coincidental
+- Unrelated to the unscoped `dsh-library` npm package (a retrieval plugin by PerryLink)
 
 ## License
 

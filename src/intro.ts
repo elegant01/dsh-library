@@ -24,7 +24,7 @@ export const INTRO_FILES: readonly { name: string; html: string }[] = [
 <head><meta charset="utf-8"><title>欢迎使用资料库</title>${STYLE}</head>
 <body>
   <h1>欢迎使用资料库</h1>
-  <p class="sub">dsh-wb-desk · 你的 Agent 产物自动归档处</p>
+  <p class="sub">dsh-library · 你的 Agent 产物自动归档处</p>
 
   <h2>这是什么</h2>
   <p>资料库是 Agent 工作产物的家。Agent 在对话中生成的文件会自动收进来，你在这里统一查看、预览、整理，不用再到处找文件。</p>
@@ -46,7 +46,7 @@ export const INTRO_FILES: readonly { name: string; html: string }[] = [
 <head><meta charset="utf-8"><title>功能指南</title>${STYLE}</head>
 <body>
   <h1>功能指南</h1>
-  <p class="sub">dsh-wb-desk · 进阶能力一览</p>
+  <p class="sub">dsh-library · 进阶能力一览</p>
 
   <h2>修改要确认，绝不直接覆盖</h2>
   <p>Agent 想改库里<b>已有</b>的文件时，改动不会直接落盘，而是进入左侧菜单的「待确认」队列。你逐条看过之后，接受才写入，拒绝就丢弃。新文件则免确认直接进来。</p>

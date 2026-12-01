@@ -1,5 +1,5 @@
 /**
- * dsh-wb-desk host 半 HTTP 路由：/dsh-wb-desk/*（同源）。
+ * dsh-library host 半 HTTP 路由：/dsh-library/*（同源）。
  *
  * 挂载方式对齐 dsh-doclib 的 webServer.prefix 模式（2026-11-18 已验证其可用）。
  * 提供资料库面板所需的最小数据面：
@@ -216,13 +216,13 @@ async function resolveUploadTarget(rawPath: string | undefined, abs: boolean): P
   return rel
 }
 
-/** 注册 /dsh-wb-desk/* 路由（webServer 存在时）。 */
+/** 注册 /dsh-library/* 路由（webServer 存在时）。 */
 export function registerRoutes(ctx: WebContext): void {
   ctx.effect(
     () =>
       ctx.webServer.register({
         kind: 'prefix',
-        path: '/dsh-wb-desk',
+        path: '/dsh-library',
         handler: async (req, res) => {
           try {
             if (!sameOrigin(req)) {
@@ -230,7 +230,7 @@ export function registerRoutes(ctx: WebContext): void {
               return
             }
             const url = new URL(req.url || '/', 'http://x')
-            const route = url.pathname.replace(/^\/dsh-wb-desk/, '') || '/'
+            const route = url.pathname.replace(/^\/dsh-library/, '') || '/'
 
             if (route === '/root' && req.method === 'GET') {
               sendJson(res, 200, { root: LIBRARY_ROOT })
@@ -897,7 +897,7 @@ export function registerRoutes(ctx: WebContext): void {
           }
         },
       }),
-    'dsh-wb-desk: routes',
+    'dsh-library: routes',
   )
 }
 

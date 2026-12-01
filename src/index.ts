@@ -1,5 +1,5 @@
 /**
- * dsh-wb-desk host 半。
+ * dsh-library host 半。
  *
  * 挂载点（需求文档第 6 节，2026-11-18 已对宿主 0.2.2-rc.3 源码验证）：
  * - `tools/pre-execute`（waterfall）：写入分级裁决——库内修改转待确认，其余放行
@@ -13,7 +13,7 @@ import { registerRoutes } from './routes.js'
 import { runMaintenance } from './maintenance.js'
 
 /** cordis 插件身份；inject 声明依赖 tools 服务，缺失时插件不挂载。 */
-export const name = 'dsh-wb-desk'
+export const name = 'dsh-library'
 export const inject = ['tools']
 
 /** 宿主注入的 context（宽松类型：不引入宿主包即可编译）。 */

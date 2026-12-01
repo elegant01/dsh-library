@@ -1,5 +1,5 @@
 /**
- * dsh-wb-desk 存储层：文件本体直存，元数据收在 .dsh-library/ 隐藏目录。
+ * dsh-library 存储层：文件本体直存，元数据收在 .dsh-library/ 隐藏目录。
  *
  * 布局：
  *   $DSH_HOME/library/            库根（可配置覆盖）
@@ -17,8 +17,9 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { INTRO_FILES } from './intro.js'
 
-/** 库根：DSH_LIBRARY_ROOT 覆盖 > DSH_HOME/library > ~/.dsh/library */
-export const LIBRARY_ROOT: string = process.env.DSH_WB_DESK_ROOT
+/** 库根：DSH_LIBRARY_ROOT（兼容旧名 DSH_WB_DESK_ROOT）覆盖 > DSH_HOME/library > ~/.dsh/library */
+export const LIBRARY_ROOT: string = process.env.DSH_LIBRARY_ROOT
+  ?? process.env.DSH_WB_DESK_ROOT
   ?? join(process.env.DSH_HOME ?? join(homedir(), '.dsh'), 'library')
 
 /** 插件元数据目录（隐藏，与用户文件分离）。 */

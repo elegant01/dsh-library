@@ -1,4 +1,4 @@
-# dsh-wb-desk · 资料库
+# dsh-library · 资料库
 
 **中文** | [English](./README.en.md)
 
@@ -40,20 +40,22 @@ Agent 原生产物空间：让 Agent 产出的文件不再散落在各会话工�
 从 npm 安装：
 
 ```sh
-dsh plugin --profile desktop add dsh-wb-desk
+dsh plugin --profile desktop add @elegant01/dsh-library
 ```
 
 或直接从 GitHub 安装（跟随 main 分支最新提交）：
 
 ```sh
-dsh plugin --profile desktop add github:elegant01/dsh-wb-desk
+dsh plugin --profile desktop add github:elegant01/dsh-library
 ```
 
 完整退出 DSH（含托盘后台进程）后重启生效。
 
+> npm 上无 scope 的 `dsh-library` 是另一个检索插件（PerryLink），本插件发布在 `@elegant01/dsh-library` 下，两者无关。
+
 ## 数据与隐私
 
-- 文件直存 `$DSH_HOME/library/`（`DSH_WB_DESK_ROOT` 可覆盖），库外任何程序都能直接打开
+- 文件直存 `$DSH_HOME/library/`（`DSH_LIBRARY_ROOT` 可覆盖，旧名 `DSH_WB_DESK_ROOT` 继续兼容），库外任何程序都能直接打开
 - 待确认队列、pin 快照、产物索引都在 `library/.dsh-library/` 隐藏目录，不参与云同步
 - 云同步只上传「我的资料」中的文件；`inbox/` 与会话产物默认不上云
 - 不做任何遥测上报

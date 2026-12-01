@@ -2,7 +2,7 @@
 <html lang="zh">
 <head>
 <meta charset="utf-8">
-<title>dsh-wb-desk 面板预览（mock 数据）</title>
+<title>dsh-library 面板预览（mock 数据）</title>
 <style>
   html, body, #app { height: 100%; margin: 0; }
   body { font-family: "Segoe UI", "Microsoft YaHei", sans-serif; }
@@ -281,8 +281,8 @@
   const realFetch = window.fetch.bind(window)
   window.fetch = function (input, opts) {
     const url = typeof input === 'string' ? input : input.url
-    if (!url.includes('/dsh-wb-desk/')) return realFetch(input, opts)
-    const route = url.split('/dsh-wb-desk')[1]
+    if (!url.includes('/dsh-library/')) return realFetch(input, opts)
+    const route = url.split('/dsh-library')[1]
     const [path, qs] = route.split('?')
     const params = new URLSearchParams(qs || '')
     const body = opts && opts.body ? JSON.parse(opts.body) : {}
@@ -476,9 +476,9 @@
         },
         register: (def, comp) => ({ def, comp }),
       },
-      /* mock 宿主布局服务：气泡点击 → selectPanel('dsh-wb-desk')（预览里资料库本来就常驻） */
+      /* mock 宿主布局服务：气泡点击 → selectPanel('dsh-library')（预览里资料库本来就常驻） */
       layout: {
-        panelInfo: { getSnapshot: () => ({ activePanelId: 'dsh-wb-desk' }), subscribe: () => () => {} },
+        panelInfo: { getSnapshot: () => ({ activePanelId: 'dsh-library' }), subscribe: () => () => {} },
         selectPanel: (id) => { window.__lastSelectPanel = id },
       },
       /* mock 宿主的 sidebarRight / sidebarRightTabs 服务（按 cordis inject 形态回调） */
