@@ -83,6 +83,14 @@
       copy: (s) => svg(['M9 9h10v11H9z', 'M5 15.5V4h10'], s),
       trash: (s) => svg(['M4 7h16', 'M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2', 'M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12'], s),
       restore: (s) => svg(['M4 12a8 8 0 1 0 2.3-5.7', 'M4 5v5h5'], s),
+      /* 宿主侧栏折叠按钮同款：panel-left-outline（16×16，stroke 1） */
+      panelLeft: (s) => h('svg', {
+        width: s || 16, height: s || 16, viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor',
+        'stroke-width': 1, 'aria-hidden': true, style: { flexShrink: 0, display: 'block' },
+      }, [
+        h('path', { key: 0, d: 'M13.5 1.5H2.5C1.94772 1.5 1.5 1.94772 1.5 2.5V13.5C1.5 14.0523 1.94772 14.5 2.5 14.5H13.5C14.0523 14.5 14.5 14.0523 14.5 13.5V2.5C14.5 1.94772 14.0523 1.5 13.5 1.5Z' }),
+        h('path', { key: 1, d: 'M5.5 1.5V14.5' }),
+      ]),
     }
 
     /* ── 文件类型图标：从 WorkBuddy 资料库 UI 的原生图标集原样提取（16×16 SVG）── */
@@ -341,9 +349,130 @@
       listeners: new Set<(intent: { sessionId?: string; sessionTitle?: string }) => void>(),
     }
 
+    /* ── 表格预览：对齐宿主文档预览（FortuneSheet）的网格 / 公式栏 / 底部页签 ── */
+    const SHEET_ROWNUM_W = 46
+    const SHEET_DEFAULT_COL = 73
+
+    function sheetColName(index) {
+      let n = index + 1
+      let out = ''
+      while (n > 0) {
+        out = String.fromCharCode(65 + ((n - 1) % 26)) + out
+        n = Math.floor((n - 1) / 26)
+      }
+      return out
+    }
+
+    function sheetCellOf(rows, r, c) {
+      const row = rows && rows[r]
+      const cell = row ? row[c] : undefined
+      if (cell === undefined || cell === null || cell === '') return null
+      return typeof cell === 'string' ? { v: cell } : cell
+    }
+
+    /* 正文预览的加载骨架：几行长短不一的占位块 */
+    function DocSkeleton({ rows = 8, pad = '20px 24px' }) {
+      return h('div', { className: 'wb-doc-skel', style: { padding: pad } },
+        Array.from({ length: rows }, (_, i) => h('span', {
+          key: i,
+          className: 'wb-skel-block wb-doc-skel-line',
+          style: { width: (52 + ((i * 41) % 44)) + '%' },
+        })))
+    }
+
+    /* 表格加载骨架：公式栏 + 表头 + 网格行 */
+    function SheetSkeleton() {
+      return h('div', { className: 'wb-sheet-skel' },
+        h('div', { className: 'wb-sheet-skel-fx' },
+          h('span', { className: 'wb-skel-block', style: { width: 64, height: 10 } }),
+          h('span', { className: 'wb-skel-block', style: { width: 190, height: 10 } })),
+        h('div', { className: 'wb-sheet-skel-grid' },
+          h('div', { className: 'wb-sheet-skel-row head' },
+            Array.from({ length: 6 }, (_, c) => h('span', { key: c, className: 'wb-sheet-skel-cell' }))),
+          Array.from({ length: 10 }, (_, r) => h('div', { className: 'wb-sheet-skel-row', key: r },
+            Array.from({ length: 6 }, (_, c) => h('span', { key: c, className: 'wb-sheet-skel-cell' }))))))
+    }
+
+    function SheetView({ sheets, truncated }) {
+      const list = Array.isArray(sheets) ? sheets : []
+      const [idx, setIdx] = useState(0)
+      const [sel, setSel] = useState(null)
+      const active = list[Math.min(idx, Math.max(0, list.length - 1))]
+      if (!active) return h('div', { className: 'wb-sheet-empty' }, '这个表格是空的')
+      const rows = active.rows || []
+      const rowCount = active.rowCount || rows.length
+      const colCount = active.colCount || rows.reduce((m, r) => Math.max(m, r && r.length ? r.length : 0), 0)
+      if (rowCount === 0 || colCount === 0) return h('div', { className: 'wb-sheet-empty' }, '这个工作表是空的')
+      const widths = Array.from({ length: colCount }, (_, c) => {
+        const w = active.cols && active.cols[c]
+        return Math.max(40, Math.min(400, w || SHEET_DEFAULT_COL))
+      })
+      const anchors = new Map()
+      const covered = new Set()
+      for (const mg of active.merges || []) {
+        if (!mg) continue
+        const rs = Math.max(1, Math.min(mg.rs, rowCount - mg.r))
+        const cs = Math.max(1, Math.min(mg.cs, colCount - mg.c))
+        anchors.set(mg.r + '_' + mg.c, { rs, cs })
+        for (let r = mg.r; r < mg.r + rs; r++) {
+          for (let c = mg.c; c < mg.c + cs; c++) {
+            if (r !== mg.r || c !== mg.c) covered.add(r + '_' + c)
+          }
+        }
+      }
+      const selCell = sel ? sheetCellOf(rows, sel.r, sel.c) : null
+      const totalWidth = SHEET_ROWNUM_W + widths.reduce((a, b) => a + b, 0)
+      const body = []
+      for (let r = 0; r < rowCount; r++) {
+        const cells = []
+        for (let c = 0; c < colCount; c++) {
+          const key = r + '_' + c
+          if (covered.has(key)) continue
+          const mg = anchors.get(key)
+          const cell = sheetCellOf(rows, r, c)
+          const selected = sel && sel.r === r && sel.c === c
+          cells.push(h('td', {
+            key: c,
+            className: 'wb-sheet-cell' + (cell && cell.a ? ' a-' + cell.a : '') + (selected ? ' wb-sheet-sel' : ''),
+            colSpan: mg ? mg.cs : undefined,
+            rowSpan: mg ? mg.rs : undefined,
+            onClick: () => setSel({ r, c }),
+          }, cell ? cell.v : ''))
+        }
+        body.push(h('tr', {
+          key: r,
+          style: active.heights && active.heights[r] ? { height: active.heights[r] } : undefined,
+        },
+          h('th', { className: 'wb-sheet-rownum' }, String(r + 1)),
+          cells))
+      }
+      return h('div', { className: 'wb-sheet-body' },
+        truncated && h('div', { className: 'wb-sheet-notice' }, '表格较大，仅显示前 ' + rowCount + ' 行 / ' + colCount + ' 列'),
+        h('div', { className: 'wb-sheet-fx' },
+          h('span', { className: 'wb-sheet-name' }, sel ? sheetColName(sel.c) + (sel.r + 1) : ''),
+          h('span', { className: 'wb-sheet-fxlabel' }, 'fx'),
+          h('span', { className: 'wb-sheet-fxtext' }, selCell ? selCell.v : '')),
+        h('div', { className: 'wb-sheet-scroll' },
+          h('table', { className: 'wb-sheet-grid', style: { width: totalWidth } },
+            h('colgroup', null,
+              h('col', { key: 'no', style: { width: SHEET_ROWNUM_W } }),
+              widths.map((w, i) => h('col', { key: i, style: { width: w } }))),
+            h('thead', null, h('tr', null,
+              h('th', { className: 'wb-sheet-rownum wb-sheet-corner' }),
+              widths.map((_, c) => h('th', { key: c }, sheetColName(c))))),
+            h('tbody', null, body))),
+        h('div', { className: 'wb-sheet-tabs' },
+          list.map((s, i) => h('span', {
+            key: i,
+            className: 'wb-sheet-tab' + (i === idx ? ' on' : ''),
+            title: s.name,
+            onClick: () => { setIdx(i); setSel(null) },
+          }, s.name))))
+    }
+
     /* ── 主面板：左侧菜单（新建/最近使用/本地产物/我的资料）+ 右侧内容区 ── */
     function LibraryPage({ uiWorkspace }) {
-      const [section, setSection] = useState('files')    // recent | files | pending
+      const [section, setSection] = useState('recent')   // recent | files | pending（默认落在最近访问）
       const [recentTab, setRecentTab] = useState('recent') // 最近访问页内：recent | favs
       const [overlay, setOverlay] = useState(false)      // 本地产物弹层（覆盖整页）
       const [tree, setTree] = useState([])
@@ -380,6 +509,8 @@
       const [sort, setSort] = useState({ key: 'name', dir: 1 })
       const [selected, setSelected] = useState(new Set())
       const [openGroups, setOpenGroups] = useState(new Set())
+      const [treeOpen, setTreeOpen] = useState(new Set())    // 侧栏「我的资料」目录树展开的文件夹
+      const [treeCollapsed, setTreeCollapsed] = useState(false) // 整棵文档列表的收起状态
       const [focusIntent, setFocusIntent] = useState(null)  // 气泡跳转：本地产物里要定位的会话
       const overlayRef = useRef(null)
       const [recents, setRecents] = useState(() => {
@@ -393,7 +524,16 @@
       const [snapDismissed, setSnapDismissed] = useState(() => {
         try { return localStorage.getItem('wbdesk-snap') || '' } catch { return '' }
       })
-      const [showNew, setShowNew] = useState(false)
+      const [sideCollapsed, setSideCollapsed] = useState(() => {
+        try { return localStorage.getItem('wbdesk-side-collapsed') === '1' } catch { return false }
+      })
+      const toggleSide = () => setSideCollapsed(v => {
+        const next = !v
+        try { localStorage.setItem('wbdesk-side-collapsed', next ? '1' : '0') } catch { /* 隐私模式就算了 */ }
+        return next
+      })
+      const [newMenuAt, setNewMenuAt] = useState('')   // 新建菜单锚点：'' | 'top' | 'tree'
+      const showNew = newMenuAt !== ''
       const [showLink, setShowLink] = useState(false)
       const [linkForm, setLinkForm] = useState({ name: '', url: '' })
       const [showCloud, setShowCloud] = useState(false)
@@ -401,6 +541,8 @@
       const [cloudHasSaved, setCloudHasSaved] = useState(false)
       const [cloudStatus, setCloudStatus] = useState('')
       const [cloudBusy, setCloudBusy] = useState(false)
+      const [sideRefreshBusy, setSideRefreshBusy] = useState(false)
+      const sideRefreshLock = useRef(false)
       /* 云同步状态灯：configured + 最近一次同步结果（host 内存态） */
       const [cloudStat, setCloudStat] = useState({ configured: false, autoPush: false, status: { state: 'idle', at: 0, pushed: 0, pulled: 0, errors: 0 } })
       /* 自动化：归位规则 + pin 保留天数 */
@@ -435,8 +577,9 @@
 
       /* 二进制/超大文件：交给系统默认应用打开，或在资源管理器中定位 */
       const openExternal = (p, abs, action) => {
+        say(action === 'folder' ? '正在打开所在文件夹…' : '正在打开…')
         post('/open', { path: p, abs: !!abs, action })
-          .then(() => say(action === 'folder' ? '已在资源管理器中定位' : '已用系统默认应用打开'))
+          .then(() => say(action === 'folder' ? '已打开所在文件夹' : '已用系统默认应用打开'))
           .catch(e => say('打开失败：' + e.message))
       }
       const fallbackHint = (p, abs, text) => h('div', { className: 'wb-hint wb-hint-actions' },
@@ -476,6 +619,32 @@
         const t = setInterval(pullCloudStat, 10000)
         return () => clearInterval(t)
       }, [pullCloudStat])
+      /* 侧栏「刷新」：本地列表+状态灯；已配置云同步时顺带同步一次，带旋转动画与结果提示 */
+      const refreshSide = () => {
+        if (sideRefreshLock.current) return
+        sideRefreshLock.current = true
+        setSideRefreshBusy(true)
+        const started = Date.now()
+        const finish = (msg) => {
+          const wait = Math.max(0, 450 - (Date.now() - started))
+          setTimeout(() => {
+            sideRefreshLock.current = false
+            setSideRefreshBusy(false)
+            pullCloudStat()
+            say(msg)
+          }, wait)
+        }
+        say(cloudStat.configured ? '正在刷新并同步云端…' : '正在刷新…')
+        refresh()
+        if (!cloudStat.configured) { finish('已刷新'); return }
+        post('/cloud/sync', {})
+          .then(b => {
+            const err = (b.errors || []).length
+            refresh()
+            finish('已刷新 · 云端上传 ' + (b.pushed || 0) + ' / 下载 ' + (b.pulled || 0) + (err ? ' / 失败 ' + err : ''))
+          })
+          .catch(e => finish('本地已刷新 · 云同步失败：' + (e && e.message ? e.message : e)))
+      }
       const restoreTrash = async (t) => {
         try {
           await post('/trash-restore', { name: t.name })
@@ -603,6 +772,19 @@
         abs ? artifactsMeta[normPath(p)]
           : (treeMeta[p] || allMeta[p] || artifactsMeta[normPath(p)])
       ) || {}
+      /* 侧栏概览条：文件数 + 总占用（/metas 含 inbox 全库） */
+      const libSummary = useMemo(() => {
+        let count = 0
+        let size = 0
+        for (const key in allMeta) {
+          const m = allMeta[key]
+          if (!m) continue
+          count += 1
+          size += Number(m.size) || 0
+        }
+        return { count, size }
+      }, [allMeta])
+
       /* 收藏：跨全库聚合；不在 /tree 的路径（如 inbox 产物）也要能显示出来 */
       const favNodes = useMemo(() => {
         const found = new Map()
@@ -623,26 +805,43 @@
       /* 最近使用：我的资料（库内文件）与本地产物（会话原文件）都记录。
          存 {path, abs}；旧格式是纯字符串数组，读取时迁移。 */
       const pushRecent = (path, abs) => setRecents(prev => {
-        const list = [{ path, abs: !!abs }, ...prev.filter(r => r.path !== path)].slice(0, 8)
+        const list = [{ path, abs: !!abs, t: Date.now() }, ...prev.filter(r => r.path !== path)].slice(0, 8)
         try { localStorage.setItem('wbdesk-recent', JSON.stringify(list)) } catch { /* 隐私模式就算了 */ }
         return list
       })
 
+      /* 表格（xlsx）自己解析渲染：全局面板里宿主右侧预览不挂载，只有自渲染才留得住上下文 */
+      const extOf = (p) => {
+        const name = String(p || '').split(/[\\/]/).pop() || ''
+        const i = name.lastIndexOf('.')
+        return i > 0 ? name.slice(i).toLowerCase() : ''
+      }
+      const SHEET_EXTS = new Set(['.xlsx', '.xls'])
+      const sheetUrl = (path, isAbs) => '/sheet?path=' + encodeURIComponent(path) + (isAbs ? '&abs=1' : '')
+      const errText = (e) => e && e.message ? e.message : '表格解析失败'
+
       /* 打开文件（内容区详情页） */
-      const openFile = useCallback((path) => {
+      const openFile = (path) => {
         setOpenPending(null)
-        setFile({ path, kind: 'loading', text: null })
+        pushRecent(path, false)
         setDraft('')
         setTitle('')
         setSaveState('')
-        pushRecent(path, false)
+        if (SHEET_EXTS.has(extOf(path))) {
+          setFile({ path, kind: 'sheet-loading', sheets: [], truncated: false })
+          api(sheetUrl(path, false))
+            .then(b => setFile({ path, kind: 'sheet', sheets: b.sheets || [], truncated: !!b.truncated }))
+            .catch(e => setFile({ path, kind: 'sheet-error', error: errText(e) }))
+          return
+        }
+        setFile({ path, kind: 'loading', text: null })
         api('/file?path=' + encodeURIComponent(path))
           .then(b => {
             setFile(b)
             if (b.kind === 'text') setDraft(b.text || '')
           })
           .catch(() => setFile({ path, kind: 'error', text: null }))
-      }, [])
+      }
 
       /* 编辑自动保存：输入停下 800ms 落盘，失焦立即保存 */
       const saveNow = (content) => {
@@ -663,17 +862,24 @@
       }
 
       /* 弹层抽屉（只读预览） */
-      const openDrawer = useCallback((path, abs) => {
+      const openDrawer = (path, abs = false) => {
         const isAbs = !!abs
-        setDrawer({ path, abs: isAbs, kind: 'loading', text: null })
+        pushRecent(path, isAbs)
         setFindQ('')
         setFindInfo({ count: 0, idx: -1 })
         findHits.current = []
-        pushRecent(path, isAbs)
+        if (SHEET_EXTS.has(extOf(path))) {
+          setDrawer({ path, abs: isAbs, kind: 'sheet-loading', sheets: [], truncated: false })
+          api(sheetUrl(path, isAbs))
+            .then(b => setDrawer({ path, abs: isAbs, kind: 'sheet', sheets: b.sheets || [], truncated: !!b.truncated }))
+            .catch(e => setDrawer({ path, abs: isAbs, kind: 'sheet-error', error: errText(e) }))
+          return
+        }
+        setDrawer({ path, abs: isAbs, kind: 'loading', text: null })
         api((isAbs ? '/read-abs?path=' : '/file?path=') + encodeURIComponent(path))
           .then(b => setDrawer({ ...b, abs: isAbs }))
           .catch(() => setDrawer({ path, abs: isAbs, kind: 'error', text: null }))
-      }, [])
+      }
 
       /* 抽屉内搜索：清掉上一轮 mark → 按当前词重新包裹并定位到第一个命中 */
       useEffect(() => {
@@ -856,7 +1062,7 @@
         } catch (e) { say('移动失败：' + e.message) }
       }
       const createNew = async (type) => {
-        setShowNew(false)
+        setNewMenuAt('')
         const dir = cwd // 空串 = 库根（我的资料根目录，对应桶内前缀根）
         try {
           if (type === 'dir') {
@@ -1122,7 +1328,6 @@
                   !isDir && item('打开所在文件夹', () => { setMenu(null); openExternal(node.path, false, 'folder') }, false, Icon.folder(15)),
                   item('重命名', () => startRename(node)),
                   item('复制路径', () => { copyText(node.path, '路径已复制'); setMenu(null) }, false, Icon.copy(15)),
-                  !isDir && item('上传到云端', () => { setMenu(null); uploadToCloud(node.path, false) }, false, Icon.upload(15)),
                   !isDir && item('添加到任务', () => { setMenu(null); addToTask(node.path, false) }, false, Icon.task(15)),
                   !isDir && item('分享', () => { setMenu(null); shareFile(node.path, false) }, false, Icon.share(15)),
                   item(favorites.has(node.path) ? '取消收藏' : '收藏', () => { toggleFav(node.path); setMenu(null) }),
@@ -1233,21 +1438,25 @@
           return h('div', {
             key: p,
             className: 'wb-row' + (selected.has(p) ? ' is-selected' : ''),
-            onClick: () => { if (r.abs) { setOverlay(true); openDrawer(p, true) } else openFile(p) },
+            onClick: () => {
+              if (r.abs) {
+                const key = String(p).replace(/\\/g, '/').toLowerCase()
+                setOverlay(true)
+                setFocusIntent({ abs: key })
+                openDrawer(p, true)
+              } else openFile(p)
+            },
             onContextMenu: e => { if (!r.abs) openMenu(e, node, 'node') },
           },
             checkCol(p),
             h('div', { className: 'wb-col-name' },
               fileIcon(name, 20),
               h('span', { className: 'wb-filename clickable' }, name),
-              h('span', { className: 'wb-subpath' }, p),
-              r.abs && h('span', { className: 'wb-tag' }, '会话产物'),
               !r.abs && favorites.has(p) && h('span', { className: 'wb-star' }, Icon.star(12, true)),
               !r.abs && pinnedMap[p] && h('span', { className: 'wb-pin' + (pinnedMap[p].drifted ? ' drifted' : '') }, Icon.pin(12))),
             h('span', { className: 'wb-col wb-col-type' }, typeLabel(name)),
             h('span', { className: 'wb-col wb-col-author' }, r.abs ? 'Agent' : '我'),
-            h('span', { className: 'wb-col wb-col-time' }, fmtTime(meta.mtime)),
-            h('span', { className: 'wb-col wb-col-size' }, fmtSize(meta.size)),
+            h('span', { className: 'wb-col wb-col-time' }, fmtTime(r.t || meta.mtime)),
             h('span', { className: 'wb-col-actions' },
               !r.abs && h('span', { className: 'wb-icon-btn', onClick: e => openMenu(e, node, 'node') }, Icon.more(16))))
         })
@@ -1281,7 +1490,6 @@
             h('span', { className: 'wb-col wb-col-type' }, isDir ? '文件夹' : typeLabel(node.name)),
             h('span', { className: 'wb-col wb-col-author' }, isDir ? '' : '我'),
             h('span', { className: 'wb-col wb-col-time' }, fmtTime(meta.mtime)),
-            h('span', { className: 'wb-col wb-col-size' }, isDir ? '—' : fmtSize(meta.size)),
             h('span', { className: 'wb-col-actions' },
               h('span', { className: 'wb-icon-btn', onClick: e => openMenu(e, node, 'node') }, Icon.more(16))))
         })
@@ -1312,7 +1520,6 @@
             h('span', { className: 'wb-col wb-col-type' }, isDir ? '文件夹' : typeLabel(name)),
             h('span', { className: 'wb-col wb-col-author' }),
             h('span', { className: 'wb-col wb-col-time' }, fmtTime(t.deletedAt)),
-            h('span', { className: 'wb-col wb-col-size' }, isDir ? '—' : fmtSize(t.size)),
             h('span', { className: 'wb-col-actions wb-row-actions-visible' },
               h('span', {
                 className: 'wb-icon-btn', title: '恢复', role: 'button',
@@ -1420,13 +1627,19 @@
         try { localStorage.setItem('wbdesk-snap', snapKey) } catch { /* 隐私模式就算了 */ }
       }
 
-      // 气泡跳转的落点：产物加载后展开所在工作区+会话分组，滚动并在会话行上留高亮
+      // 气泡 / 最近访问的落点：展开所在工作区+会话分组，滚到目标行并留高亮
       useEffect(() => {
         if (!overlay || !focusIntent) return
+        const norm = (s) => String(s || '').replace(/\\/g, '/').toLowerCase()
         const bySession = (a) => (focusIntent.sessionId && a.sessionId === focusIntent.sessionId)
           || (!focusIntent.sessionId && focusIntent.sessionTitle && a.title === focusIntent.sessionTitle)
-        const hit = artifacts.find(bySession)
-        if (!hit) return
+        const hit = focusIntent.abs
+          ? artifacts.find(a => norm(a.abs || a.sourcePath || a.libPath) === focusIntent.abs || norm(a.libPath) === focusIntent.abs)
+          : artifacts.find(bySession)
+        if (!hit) {
+          if (focusIntent.abs) say('产物列表里没有这个文件（可能已删除或还没索引）')
+          return
+        }
         const ws = hit.ws || '未分组'
         const sid = hit.title || (hit.sessionId ? hit.sessionId.replace(/^session-/, '').slice(0, 8) : '未知会话')
         setOpenGroups(prev => {
@@ -1443,10 +1656,27 @@
         // 等展开后的分组渲染出来再滚
         requestAnimationFrame(() => requestAnimationFrame(() => {
           const box = overlayRef.current
-          const row = box && box.querySelector('.wb-row-l1.wb-focus')
+          const row = box && (focusIntent.abs
+            ? box.querySelector('.wb-row-l2.wb-focus')
+            : box.querySelector('.wb-row-l1.wb-focus'))
           if (row && typeof row.scrollIntoView === 'function') row.scrollIntoView({ block: 'center', behavior: 'smooth' })
         }))
       }, [overlay, focusIntent, artifacts])
+
+      // 进入某个目录时把它的祖先链展开，侧栏树里能看见当前位置
+      useEffect(() => {
+        if (section !== 'files' || !cwd) return
+        const parts = cwd.split('/')
+        setTreeOpen(prev => {
+          const next = new Set(prev)
+          let changed = false
+          for (let i = 1; i <= parts.length; i++) {
+            const p = parts.slice(0, i).join('/')
+            if (!next.has(p)) { next.add(p); changed = true }
+          }
+          return changed ? next : prev
+        })
+      }, [section, cwd])
 
       const renderOverlay = () => {
         if (!overlay) return null
@@ -1528,15 +1758,13 @@
                     h('div', { className: 'wb-empty-sub' }, 'Agent 在对话里新建的文件会自动归位到资料库，并按会话列在这里'))
                 : artifactGroups.map(g => {
                     const wsOpen = openGroups.has('ws:' + g.ws)
-                    const wsCount = g.sessions.reduce((n, s) => n + s.items.length, 0)
                     const wsSize = g.sessions.reduce((n, s) => n + s.items.reduce((m, a) => m + artSize(a), 0), 0)
                     return h('div', { key: g.ws },
                       h('div', { className: 'wb-row wb-row-group', onClick: () => toggleGroup('ws:' + g.ws) },
                         h('span', { className: 'wb-chevron' + (wsOpen ? ' open' : '') }, Icon.chevron(14)),
                         h('span', { className: 'wb-col-name' },
-                          imgIcon('folder', 20),
                           h('span', { className: 'wb-taskname' }, g.ws),
-                          h('span', { className: 'wb-pill' }, wsCount + ' 个产物')),
+                          h('span', { className: 'wb-pill' }, g.sessions.length + ' 个对话')),
                         h('span', { className: 'wb-col wb-col-type' }),
                         h('span', { className: 'wb-col wb-col-author' }),
                         h('span', { className: 'wb-col wb-col-time' }, fmtTime(Date.parse(g.latest) || 0)),
@@ -1546,13 +1774,22 @@
                         const sOpen = openGroups.has('s:' + g.ws + ' ' + s.sid)
                         const isFocus = !!focusIntent && s.items.some(a =>
                           (focusIntent.sessionId && a.sessionId === focusIntent.sessionId)
-                          || (focusIntent.sessionTitle && a.title === focusIntent.sessionTitle))
+                          || (focusIntent.sessionTitle && a.title === focusIntent.sessionTitle)
+                          || (focusIntent.abs && String(a.abs || a.sourcePath || a.libPath || '').replace(/\\/g, '/').toLowerCase() === focusIntent.abs))
                         return h('div', { key: s.sid },
                           h('div', { className: 'wb-row wb-row-l1' + (isFocus ? ' wb-focus' : ''), onClick: () => toggleGroup('s:' + g.ws + ' ' + s.sid) },
                             h('span', { className: 'wb-chevron' + (sOpen ? ' open' : '') }, Icon.chevron(14)),
                             h('span', { className: 'wb-col-name' },
-                              Icon.robot(18),
-                              h('span', { className: 'wb-filename' }, s.sid),
+                              (() => {
+                                const jumpSid = s.items.find(a => a.sessionId)?.sessionId
+                                return jumpSid && uiWorkspace && typeof uiWorkspace.openSession === 'function'
+                                  ? h('span', {
+                                      className: 'wb-ses-jump', title: '跳转到该会话',
+                                      onClick: (e) => { e.stopPropagation(); try { uiWorkspace.openSession(jumpSid) } catch { /* 服务不可用时静默 */ } },
+                                    }, Icon.robot(18))
+                                  : Icon.robot(18)
+                              })(),
+                              h('span', { className: 'wb-taskname' }, s.sid),
                               h('span', { className: 'wb-pill' }, s.items.length + ' 个产物')),
                             h('span', { className: 'wb-col wb-col-type' }),
                             h('span', { className: 'wb-col wb-col-author' }),
@@ -1564,10 +1801,12 @@
                             const name = apath.split(/[\\/]/).pop()
                             const node = { path: apath, name, kind: 'file', abs: !a.libPath }
                             const meta = { size: a.size ?? (a.libPath && treeMeta[a.libPath]?.size), mtime: a.mtime ?? (a.libPath && treeMeta[a.libPath]?.mtime) }
-                            const tag = a.kind === 'pending' ? '待确认' : a.kind === 'relocated' ? '已归位' : '会话产物'
+                            const absKey = String(apath).replace(/\\/g, '/').toLowerCase()
+                            const isPathFocus = !!focusIntent && focusIntent.abs === absKey
                             return h('div', {
                               key: s.sid + ' ' + i,
-                              className: 'wb-row wb-row-l2' + (drawer && drawer.path === apath ? ' is-open' : ''),
+                              className: 'wb-row wb-row-l2' + (drawer && drawer.path === apath ? ' is-open' : '') + (isPathFocus ? ' wb-focus wb-flash' : ''),
+                              'data-abs': absKey,
                               onClick: () => openDrawer(apath, !a.libPath),
                               onContextMenu: e => openMenu(e, node, 'artifact'),
                             },
@@ -1575,7 +1814,7 @@
                               h('span', { className: 'wb-col-name' },
                                 fileIcon(name, 20),
                                 h('span', { className: 'wb-filename clickable' }, name),
-                                h('span', { className: 'wb-tag' + (a.kind === 'pending' ? ' warn' : '') }, tag)),
+                                a.kind === 'pending' && h('span', { className: 'wb-tag warn' }, '待确认')),
                               h('span', { className: 'wb-col wb-col-type' }, typeLabel(name)),
                               h('span', { className: 'wb-col wb-col-author' }, 'Agent'),
                               h('span', { className: 'wb-col wb-col-time' }, fmtTime(Date.parse(a.time) || 0)),
@@ -1596,8 +1835,11 @@
         const isHtml = ext === '.html' || ext === '.htm'
         const canFind = drawer.kind === 'text' && !isHtml
         let body
-        if (drawer.kind === 'loading') body = h('div', { className: 'wb-hint' }, '加载中…')
+        if (drawer.kind === 'loading') body = h(DocSkeleton, { rows: 9 })
+        else if (drawer.kind === 'sheet-loading') body = h(SheetSkeleton)
         else if (drawer.kind === 'error') body = h('div', { className: 'wb-hint' }, '读取失败')
+        else if (drawer.kind === 'sheet') body = h(SheetView, { sheets: drawer.sheets, truncated: drawer.truncated })
+        else if (drawer.kind === 'sheet-error') body = fallbackHint(drawer.path, drawer.abs, drawer.error || '表格解析失败')
         else if (drawer.kind === 'binary') body = fallbackHint(drawer.path, drawer.abs, '这个文件是二进制格式，暂不支持预览')
         else if (drawer.kind === 'too-large') body = fallbackHint(drawer.path, drawer.abs, '文件过大，暂不支持预览')
         else if (isHtml) body = h('iframe', { srcDoc: drawer.text, sandbox: 'allow-scripts', title: name, className: 'wb-html-frame' })
@@ -1622,7 +1864,7 @@
             h('span', { className: 'wb-drawer-title', title: drawer.path }, name),
             h('span', { style: { flex: 1 } }),
             canFind && h('span', { className: 'wb-icon-btn' + (findOpen ? ' on' : ''), title: '在文档内搜索（Ctrl+F）', onClick: () => { setFindOpen(v => !v); setTimeout(() => findInputRef.current && findInputRef.current.select(), 0) } }, Icon.search(15)),
-            h('span', { className: 'wb-icon-btn', title: '上传到云端', onClick: () => uploadToCloud(drawer.path, drawer.abs) }, Icon.upload(15)),
+            drawer.abs && h('span', { className: 'wb-icon-btn', title: '上传到云端', onClick: () => uploadToCloud(drawer.path, true) }, Icon.upload(15)),
             h('span', { className: 'wb-icon-btn', title: '添加到任务', onClick: () => addToTask(drawer.path, drawer.abs) }, Icon.task(15)),
             h('span', { className: 'wb-icon-btn', title: '分享', onClick: () => shareFile(drawer.path, drawer.abs) }, Icon.share(15)),
             !drawer.abs && h('span', { className: 'wb-icon-btn', title: '在资料库中打开', onClick: () => { setOverlay(false); setDrawer(null); openFile(drawer.path) } }, Icon.doc(15)),
@@ -1703,10 +1945,16 @@
             })),
           h('div', { className: 'wb-detail-body' },
             file.kind === 'loading'
-              ? h('div', { className: 'wb-hint' }, '加载中…')
+              ? h(DocSkeleton, { rows: 10, pad: '24px 32px' })
+              : file.kind === 'sheet-loading'
+              ? h(SheetSkeleton)
               : file.kind === 'error'
                 ? h('div', { className: 'wb-hint' }, '读取失败')
-                : file.kind === 'binary'
+                : file.kind === 'sheet'
+                  ? h(SheetView, { sheets: file.sheets, truncated: file.truncated })
+                  : file.kind === 'sheet-error'
+                    ? fallbackHint(file.path, false, file.error || '表格解析失败')
+                    : file.kind === 'binary'
                   ? fallbackHint(file.path, false, '这个文件是二进制格式，暂不支持预览')
                   : file.kind === 'too-large'
                     ? fallbackHint(file.path, false, '文件过大，暂不支持预览')
@@ -1779,6 +2027,7 @@
         : cs.state === 'error' ? '同步失败：' + (cs.detail || '未知错误（点击查看云同步设置）')
         : cs.state === 'ok' ? '同步正常 · ' + fmtTime(cs.at) + '（上传 ' + cs.pushed + ' · 下载 ' + cs.pulled + '）'
         : '已配置，尚未同步'
+      const syncLabel = cs.state === 'syncing' ? '同步中' : cs.state === 'error' ? '失败' : cs.state === 'ok' ? '已同步' : '未同步'
 
       const detailOpen = !!(file || openPending)
 
@@ -1811,9 +2060,10 @@
               tab('trash', '回收站' + (trashItems.length ? ' ' + trashItems.length : '')),
               recentTab === 'trash' && h('span', { className: 'wb-tab-note' }, '删除满 30 天的条目会自动彻底删除')),
             listHeader(
-              recentTab === 'trash'
-                ? cols.map(c => c.label === '更新时间' ? { ...c, label: '删除时间', sortKey: undefined } : c)
-                : cols,
+              cols.filter(c => c.label !== '大小').map(c =>
+                (recentTab === 'trash' || recentTab === 'recent') && c.label === '更新时间'
+                  ? { ...c, label: recentTab === 'trash' ? '删除时间' : '访问时间', sortKey: undefined }
+                  : c),
               recentTab === 'trash' && trashItems.length > 0
                 ? {
                     all: allTrashSelected,
@@ -1839,36 +2089,138 @@
           h('div', { className: 'wb-list' }, fileRows()))
       }
 
+      /* 新建菜单（侧栏顶部 / 我的资料区头共用，按锚点决定挂在谁下面） */
+      const renderNewMenu = (anchor) => newMenuAt === anchor && h(React.Fragment, null,
+        h('div', { className: 'wb-menu-mask', onClick: () => setNewMenuAt('') }),
+        h('div', { className: 'wb-menu wb-menu-newside' },
+          h('div', { className: 'wb-menu-item', onClick: () => createNew('md') }, imgIcon('markdown', 15), '新建文档（.md）'),
+          h('div', { className: 'wb-menu-item', onClick: () => createNew('csv') }, imgIcon('sheet', 15), '新建表格（.csv）'),
+          h('div', { className: 'wb-menu-item', onClick: () => createNew('html') }, imgIcon('html', 15), '新建网页（.html）'),
+          h('div', { className: 'wb-menu-item', onClick: () => createNew('docx') }, imgIcon('doc', 15), 'Word 文档（.docx）'),
+          h('div', { className: 'wb-menu-item', onClick: () => createNew('xlsx') }, imgIcon('sheet', 15), 'Excel 表格（.xlsx）'),
+          h('div', { className: 'wb-menu-item', onClick: () => createNew('pptx') }, imgIcon('slide', 15), 'PPT 演示（.pptx）'),
+          h('div', { className: 'wb-menu-sep' }),
+          h('div', { className: 'wb-menu-item', onClick: () => { setNewMenuAt(''); uploadInput.current && uploadInput.current.click() } }, Icon.plus(15), '上传文件'),
+          h('div', { className: 'wb-menu-item', onClick: () => { setNewMenuAt(''); importInput.current && importInput.current.click() } }, Icon.inbox(15), '导入文件夹'),
+          h('div', { className: 'wb-menu-item', onClick: () => { setNewMenuAt(''); setLinkForm({ name: '', url: '' }); setShowLink(true) } }, Icon.web(15), '添加链接'),
+          h('div', { className: 'wb-menu-sep' }),
+          h('div', { className: 'wb-menu-item', onClick: () => createNew('dir') }, imgIcon('folder', 15), '新建文件夹')))
+
+      /* 侧栏「我的资料」目录树：只列文件夹与文件，点目录进对应位置 */
+      const renderTree = () => {
+        if (treeLoading && !tree.length) return h('div', { className: 'wb-tree-skel' },
+          Array.from({ length: 6 }, (_, i) => h('div', { className: 'wb-tree-skel-row', key: i },
+            h('span', { className: 'wb-skel-block wb-tree-skel-ico' }),
+            h('span', { className: 'wb-skel-block wb-tree-skel-name', style: { width: (48 + ((i * 17) % 38)) + '%' } }))))
+        if (!tree.length) return h('div', { className: 'wb-tree-empty' }, '还没有文件')
+        const rows = (nodes, depth) => nodes.map(n => {
+          const isDir = n.kind === 'directory'
+          const open = treeOpen.has(n.path)
+          const active = isDir
+            ? (section === 'files' && !file && !openPending && cwd === n.path)
+            : (file && file.path === n.path)
+          return h(React.Fragment, { key: n.path },
+            h('div', {
+              className: 'wb-trow' + (depth > 0 ? ' lv' + Math.min(depth + 1, 3) : '') + (active ? ' sel' : ''),
+              title: n.path,
+              onClick: () => {
+                if (!isDir) { openFile(n.path); return }
+                setOverlay(false)
+                closeDetail()
+                setSection('files')
+                setQuery('')
+                setSelected(new Set())
+                setCwd(n.path)
+                setTreeOpen(prev => {
+                  if (prev.has(n.path)) return prev
+                  const next = new Set(prev)
+                  next.add(n.path)
+                  return next
+                })
+              },
+            },
+              isDir
+                ? h('span', {
+                    className: 'wb-tchev' + (open ? ' open' : ''),
+                    onClick: e => {
+                      e.stopPropagation()
+                      setTreeOpen(prev => {
+                        const next = new Set(prev)
+                        if (next.has(n.path)) next.delete(n.path)
+                        else next.add(n.path)
+                        return next
+                      })
+                    },
+                  }, Icon.chevron(12))
+                : h('span', { className: 'wb-tchev hidden' }),
+              isDir ? Icon.folder(15) : fileIcon(n.name, 16),
+              h('span', { className: 'wb-tname' }, n.name),
+              h('span', {
+                className: 'wb-tmore',
+                title: '更多',
+                role: 'button',
+                tabIndex: 0,
+                onClick: e => {
+                  e.stopPropagation()
+                  openMenu(e, { path: n.path, name: n.name, kind: isDir ? 'directory' : 'file' }, 'node')
+                },
+                onKeyDown: e => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault()
+                    e.stopPropagation()
+                    openMenu(e, { path: n.path, name: n.name, kind: isDir ? 'directory' : 'file' }, 'node')
+                  }
+                },
+              }, Icon.more(14))),
+            isDir && open && Array.isArray(n.children) && n.children.length > 0 ? rows(n.children, depth + 1) : null)
+        })
+        return rows(tree, 0)
+      }
+
       return h('div', { className: 'wb-panel' },
         /* 左侧菜单 */
-        h('div', { className: 'wb-sidemenu' },
+        h('div', { className: 'wb-sidemenu' + (sideCollapsed ? ' collapsed' : '') },
           h('div', { className: 'wb-side-title' }, '资料库'),
           h('div', { className: 'wb-new-wrap' },
             h('div', {
-              className: 'wb-nav-item' + (showNew ? ' active' : ''),
-              onClick: () => setShowNew(v => !v),
+              className: 'wb-nav-item' + (newMenuAt === 'top' ? ' active' : ''),
+              onClick: () => setNewMenuAt(at => at === 'top' ? '' : 'top'),
             }, Icon.plus(15), h('span', { style: { flex: 1 } }, '新建'),
               h('span', { className: 'wb-chevron down' }, Icon.chevron(12))),
-            showNew && h(React.Fragment, null,
-              h('div', { className: 'wb-menu-mask', onClick: () => setShowNew(false) }),
-              h('div', { className: 'wb-menu wb-menu-newside' },
-                h('div', { className: 'wb-menu-item', onClick: () => createNew('md') }, imgIcon('markdown', 15), '新建文档（.md）'),
-                h('div', { className: 'wb-menu-item', onClick: () => createNew('csv') }, imgIcon('sheet', 15), '新建表格（.csv）'),
-                h('div', { className: 'wb-menu-item', onClick: () => createNew('html') }, imgIcon('html', 15), '新建网页（.html）'),
-                h('div', { className: 'wb-menu-item', onClick: () => createNew('docx') }, imgIcon('doc', 15), 'Word 文档（.docx）'),
-                h('div', { className: 'wb-menu-item', onClick: () => createNew('xlsx') }, imgIcon('sheet', 15), 'Excel 表格（.xlsx）'),
-                h('div', { className: 'wb-menu-item', onClick: () => createNew('pptx') }, imgIcon('slide', 15), 'PPT 演示（.pptx）'),
-                h('div', { className: 'wb-menu-sep' }),
-                h('div', { className: 'wb-menu-item', onClick: () => { setShowNew(false); uploadInput.current && uploadInput.current.click() } }, Icon.plus(15), '上传文件'),
-                h('div', { className: 'wb-menu-item', onClick: () => { setShowNew(false); importInput.current && importInput.current.click() } }, Icon.inbox(15), '导入文件夹'),
-                h('div', { className: 'wb-menu-item', onClick: () => { setShowNew(false); setLinkForm({ name: '', url: '' }); setShowLink(true) } }, Icon.web(15), '添加链接'),
-                h('div', { className: 'wb-menu-sep' }),
-                h('div', { className: 'wb-menu-item', onClick: () => createNew('dir') }, imgIcon('folder', 15), '新建文件夹')))),
+            renderNewMenu('top')),
           navItem('recent', '最近访问'),
           navItem('overlay', '本地产物'),
-          navItem('files', '我的资料'),
           navItem('pending', '待确认', pending.length, true),
-          h('div', { style: { flex: 1 } }),
+          /* 我的资料区头：左侧箭头整棵列表展开/收起；标题只作说明，不可点 */
+          h('div', { className: 'wb-tree-head' },
+            h('span', {
+              className: 'wb-tree-toggle' + (treeCollapsed ? '' : ' open'),
+              title: treeCollapsed ? '展开我的资料' : '收起我的资料',
+              role: 'button',
+              tabIndex: 0,
+              onClick: () => setTreeCollapsed(v => !v),
+              onKeyDown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setTreeCollapsed(v => !v) } },
+            }, Icon.chevron(12)),
+            h('span', { className: 'wb-tree-title' }, '我的资料'),
+            h('div', { className: 'wb-new-wrap wb-tree-newbtn' },
+              h('span', {
+                className: 'wb-tree-new' + (newMenuAt === 'tree' ? ' on' : ''),
+                title: '新建',
+                role: 'button',
+                tabIndex: 0,
+                onClick: () => setNewMenuAt(at => at === 'tree' ? '' : 'tree'),
+                onKeyDown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setNewMenuAt(at => at === 'tree' ? '' : 'tree') } },
+              }, Icon.plus(14)),
+              renderNewMenu('tree'))),
+          h('div', { className: 'wb-tree-sec' + (treeCollapsed ? ' collapsed' : '') },
+            h('div', { className: 'wb-tree-wrap' },
+              h('div', { className: 'wb-tree' }, renderTree()))),
+          h('div', { className: 'wb-tree-sum', title: cloudStat.configured ? syncDotTitle : undefined },
+            h('b', null, String(libSummary.count)), h('span', null, ' 个 · '),
+            h('b', null, fmtSize(libSummary.size) || '0 B'),
+            cloudStat.configured && h('span', { className: 'wb-tree-sync' },
+              h('span', { className: 'wb-sync-dot ' + syncDotClass }),
+              syncLabel)),
           pins.length > 0 && h('div', {
             className: 'wb-pins-hint clickable' + (pinDriftCount ? ' has-drift' : ''),
             title: '查看固定引用：' + pins.map(p => p.relPath + (p.drifted ? '（引用后文件已变更）' : '')).join('\n'),
@@ -1885,13 +2237,21 @@
               onClick: e => { e.stopPropagation(); openCloud() },
             }),
             h('span', {
-              className: 'wb-icon-btn wb-side-refresh', title: '刷新',
-              onClick: e => { e.stopPropagation(); refresh() },
+              className: 'wb-icon-btn wb-side-refresh' + (sideRefreshBusy ? ' spinning' : ''),
+              title: cloudStat.configured ? '刷新列表并同步云端' : '刷新',
+              onClick: e => { e.stopPropagation(); refreshSide() },
             }, Icon.refresh(14)))),
         /* 右侧内容区 */
         h('div', { className: 'wb-content' },
           !detailOpen && h('div', { className: 'wb-toolbar' },
             h('div', { className: 'wb-toolbar-left' },
+              h('button', {
+                type: 'button',
+                className: 'wb-side-toggle',
+                title: sideCollapsed ? '展开菜单' : '收起菜单',
+                'aria-label': sideCollapsed ? '展开菜单' : '收起菜单',
+                onClick: toggleSide,
+              }, Icon.panelLeft(16)),
               h('div', { className: 'wb-search' },
                 Icon.search(14),
                 h('input', {
@@ -2102,44 +2462,109 @@
       .wb-panel {
         --wb-bg: #ffffff; --wb-bg-sub: #f7f8fa; --wb-hover: rgba(0,0,0,.045);
         --wb-active: rgba(0,0,0,.07); --wb-line: #ececec; --wb-line-strong: #e0e0e0;
-        --wb-fg: #1f2329; --wb-fg2: #646a73; --wb-dim: #8f959e;
+        --wb-fg: var(--dsw-alias-label-primary, #1f2329); --wb-fg2: var(--dsw-alias-label-secondary, #646a73); --wb-dim: #8f959e;
         --wb-accent: #3370ff; --wb-warn: #b26b00; --wb-warn-bg: #fff7e6;
         --wb-danger: #d83931; --wb-pop: #ffffff; --wb-shadow: 0 6px 24px rgba(31,35,41,.12);
         --hl-kw: #a626a4; --hl-str: #3f8a3a; --hl-com: #9aa0a8; --hl-num: #986801;
         --wb-mark: #ffe58f; --wb-mark-on: #ff9d00;
+        /* 菜单列底色跟随宿主侧栏（主题包 --dsw-specific-sidebar-fill；预览页回退 #f9fafb） */
+        --wb-side-bg: var(--dsw-specific-sidebar-fill, #f9fafb);
+        /* 排版跟随宿主主题：字体族/字号由 DSH 主题包写在 body 上的变量决定 */
+        --wb-font: var(--dsw-font-family, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Helvetica Neue", Helvetica, Arial, sans-serif);
+        --wb-font-code: var(--ds-font-family-code, "SF Mono", "JetBrains Mono", "Fira Code", Consolas, "Liberation Mono", Menlo, Courier, "PingFang SC", "Microsoft YaHei");
+        --wb-fs: var(--dsh-content-font-size, 14px);
+        --wb-fs-2: var(--dsh-content-font-size-secondary, 13px);
+        --wb-fs-3: calc(var(--wb-fs-2) - 1px);
+        --wb-fs-4: calc(var(--wb-fs-2) - 2px);
+        --wb-fs-delta: var(--dsh-content-font-delta, 0px);
         display: flex; height: 100%; min-height: 0; position: relative; overflow: hidden;
         background: var(--wb-bg); color: var(--wb-fg);
-        font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
-        font-size: 14px; color-scheme: light;
+        font-family: var(--wb-font);
+        font-size: var(--wb-fs); color-scheme: light;
       }
       @media (prefers-color-scheme: dark) {
         .wb-panel {
           --wb-bg: #1c1e24; --wb-bg-sub: #22242c; --wb-hover: rgba(255,255,255,.055);
           --wb-active: rgba(255,255,255,.09); --wb-line: rgba(255,255,255,.08); --wb-line-strong: rgba(255,255,255,.14);
-          --wb-fg: #e8eaf0; --wb-fg2: #a8afbb; --wb-dim: #6f7683;
+          --wb-fg: var(--dsw-alias-label-primary, #e8eaf0); --wb-fg2: var(--dsw-alias-label-secondary, #a8afbb); --wb-dim: #6f7683;
           --wb-accent: #6b9eff; --wb-warn: #f0b35e; --wb-warn-bg: rgba(240,179,94,.12);
           --wb-danger: #e5645d; --wb-pop: #262932; --wb-shadow: 0 6px 24px rgba(0,0,0,.4);
           --hl-kw: #c678dd; --hl-str: #98c379; --hl-com: #7f848e; --hl-num: #d19a66;
           --wb-mark: rgba(255,213,79,.35); --wb-mark-on: rgba(255,157,0,.7);
+          --wb-side-bg: var(--dsw-specific-sidebar-fill, #1b1b1c);
           color-scheme: dark;
         }
       }
       .wb-panel * { box-sizing: border-box; }
 
       /* 左侧菜单 */
-      .wb-sidemenu { width: 200px; flex-shrink: 0; display: flex; flex-direction: column; gap: 2px;
-        padding: 16px 12px 12px; border-right: 1px solid var(--wb-line); background: var(--wb-bg-sub); }
-      .wb-side-title { font-size: 16px; font-weight: 600; padding: 2px 10px 12px; }
+      .wb-sidemenu { width: clamp(264px, var(--dsh-windows-sidebar-width, 280px), 420px); flex-shrink: 0; display: flex; flex-direction: column; gap: 2px;
+        padding: 16px 12px 12px; border-left: 1px solid var(--wb-line); border-right: 1px solid var(--wb-line); background: var(--wb-side-bg);
+        overflow: hidden; transition: width .18s cubic-bezier(.2,.7,.2,1), padding .18s cubic-bezier(.2,.7,.2,1), border-color .18s; }
+      .wb-sidemenu > * { white-space: nowrap; flex-shrink: 0; transition: opacity .18s ease; }
+      .wb-sidemenu.collapsed { width: 0; padding-left: 0; padding-right: 0; border-left-color: transparent; border-right-color: transparent; }
+      .wb-sidemenu.collapsed > * { opacity: 0; }
+      /* 菜单折叠按钮：宿主侧栏 iconButton 同款（28×28 透明底、圆角、图标色 secondary） */
+      .wb-side-toggle { width: 28px; height: 28px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center;
+        padding: 0; border: none; border-radius: var(--dsw-radius-sm, 6px); background: transparent;
+        color: var(--dsw-alias-label-secondary, var(--wb-fg2)); cursor: pointer; transition: background .12s, color .12s; }
+      .wb-side-toggle:hover { background: var(--wb-hover); color: var(--dsw-alias-label-primary, var(--wb-fg)); }
+      .wb-side-title { font-size: calc(var(--wb-fs) + 2px); font-weight: 600; padding: 2px 10px 12px; }
       .wb-new-wrap { position: relative; }
       .wb-menu.wb-menu-newside { position: absolute; top: calc(100% + 4px); left: 0; right: 0; }
       .wb-nav-item { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 8px;
-        font-size: 13px; color: var(--wb-fg2); cursor: pointer; transition: background .12s, color .12s; }
+        font-size: var(--wb-fs-2); color: var(--wb-fg2); cursor: pointer; transition: background .12s, color .12s; }
       .wb-nav-item:hover { background: var(--wb-hover); color: var(--wb-fg); }
       .wb-nav-item.active { background: var(--wb-active); color: var(--wb-fg); font-weight: 600; }
       .wb-icon-btn.wb-side-refresh { width: 20px; height: 20px; flex-shrink: 0; margin-right: -4px; }
-      .wb-pins-hint { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--wb-dim); padding: 4px 10px; }
+      .wb-side-refresh.spinning svg { animation: wb-spin .8s linear infinite; }
+      .wb-side-refresh.spinning { color: var(--wb-accent); }
+      @keyframes wb-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+      /* 我的资料目录树（原「我的资料」菜单入口的替代） */
+      /* 列表区始终占住中部空间：底部固定块（概览/固定引用/自动归位/云同步）不随收起移动 */
+      .wb-tree-sec { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+      .wb-tree-head { flex: none; display: flex; align-items: center; gap: 6px; padding: 12px 10px 6px;
+        font-size: var(--wb-fs-3); font-weight: 600; color: var(--wb-dim); letter-spacing: .2px; }
+      .wb-tree-toggle { width: 14px; flex: none; display: flex; align-items: center; justify-content: center;
+        color: var(--wb-dim); cursor: pointer; border-radius: 4px; transition: transform .18s var(--ds-ease-in-out, ease), color .12s; }
+      .wb-tree-toggle.open { transform: rotate(90deg); }
+      .wb-tree-toggle:hover { color: var(--wb-fg2); }
+      .wb-tree-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .wb-tree-newbtn .wb-menu { width: 190px; left: auto; right: 0; }
+      .wb-tree-new { width: 20px; height: 20px; display: flex; align-items: center; justify-content: center;
+        border-radius: 5px; color: var(--wb-dim); cursor: pointer; }
+      .wb-tree-new:hover, .wb-tree-new.on { background: var(--wb-hover); color: var(--wb-fg); }
+      /* 列表收起用 grid 行高过渡（0fr↔1fr），不做 display 硬切 */
+      .wb-tree-wrap { flex: 1; min-height: 0; display: grid; grid-template-rows: 1fr; opacity: 1; overflow: hidden;
+        transition: grid-template-rows .18s var(--ds-ease-in-out, ease), opacity .16s ease; }
+      .wb-tree-sec.collapsed .wb-tree-wrap { grid-template-rows: 0fr; opacity: 0; }
+      .wb-tree-sec.collapsed .wb-tree { padding-bottom: 0; }
+      .wb-tree { min-height: 0; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column;
+        gap: 2px; padding: 0 2px 6px; }
+      .wb-tree-empty { padding: 8px 10px; font-size: var(--wb-fs-3); color: var(--wb-dim); }
+      /* 行内 padding / 圆角与左侧菜单项一致 */
+      .wb-trow { display: flex; align-items: center; gap: 6px; flex: none; padding: 8px 10px;
+        border-radius: 8px; font-size: var(--wb-fs-2); color: var(--wb-fg2); cursor: pointer; }
+      .wb-trow:hover { background: var(--wb-hover); }
+      .wb-trow.sel { background: rgba(51,112,255,.08); color: var(--wb-fg); }
+      .wb-trow.lv2 { padding-left: 26px; }
+      .wb-trow.lv3 { padding-left: 42px; }
+      .wb-tchev { width: 14px; flex: none; display: flex; color: var(--wb-dim); transition: transform .12s; }
+      .wb-tchev.open { transform: rotate(90deg); }
+      .wb-tchev.hidden { visibility: hidden; }
+      .wb-tname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .wb-tmore { width: 22px; height: 22px; flex: none; margin-right: -4px; display: inline-flex; align-items: center; justify-content: center;
+        border-radius: 5px; color: var(--wb-fg2); opacity: 0; cursor: pointer; transition: opacity .12s, background .12s, color .12s; }
+      .wb-trow:hover .wb-tmore, .wb-tmore:focus-visible { opacity: 1; }
+      .wb-tmore:hover { background: var(--wb-active); color: var(--wb-fg); }
+      .wb-tree-sum { flex: none; display: flex; align-items: center; gap: 4px; margin: 6px 2px 8px; padding: 7px 10px;
+        border-radius: 8px; background: var(--wb-bg); border: 1px solid var(--wb-line);
+        font-size: var(--wb-fs-4); color: var(--wb-fg2); white-space: nowrap; overflow: hidden; }
+      .wb-tree-sum b { font-weight: 600; color: var(--wb-fg); font-variant-numeric: tabular-nums; }
+      .wb-tree-sync { margin-left: auto; display: flex; align-items: center; gap: 4px; }
+      .wb-pins-hint { display: inline-flex; align-items: center; gap: 4px; font-size: var(--wb-fs-3); color: var(--wb-dim); padding: 4px 10px; }
       .wb-badge { display: inline-flex; align-items: center; justify-content: center; padding: 1px 7px;
-        border-radius: 999px; font-size: 11px; font-weight: 600; background: var(--wb-active); color: var(--wb-fg2); }
+        border-radius: 999px; font-size: var(--wb-fs-4); font-weight: 600; background: var(--wb-active); color: var(--wb-fg2); }
       .wb-badge.warn { background: var(--wb-warn-bg); color: var(--wb-warn); }
 
       /* 右侧内容区 */
@@ -2153,14 +2578,14 @@
         transition: border-color .2s; }
       .wb-search:focus-within { border-color: var(--wb-accent); color: var(--wb-fg2); }
       .wb-search input { flex: 1; min-width: 0; border: none; outline: none; background: none;
-        color: var(--wb-fg); font-size: 12px; font-weight: 500; }
+        color: var(--wb-fg); font-size: var(--wb-fs-3); font-weight: 500; }
       .wb-search input::placeholder { color: var(--wb-dim); }
       .wb-search-clear { cursor: pointer; display: inline-flex; padding: 2px; border-radius: 4px; }
       .wb-search-clear:hover { background: var(--wb-hover); }
       .wb-filter { position: relative; }
       .wb-filter-btn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px;
         border: 1px solid var(--wb-line-strong); border-radius: 8px; background: var(--wb-bg);
-        color: var(--wb-fg2); font-size: 12px; font-weight: 500; cursor: pointer; transition: border-color .15s, color .15s;
+        color: var(--wb-fg2); font-size: var(--wb-fs-3); font-weight: 500; cursor: pointer; transition: border-color .15s, color .15s;
         white-space: nowrap; flex-shrink: 0; }
       .wb-filter-btn:hover, .wb-filter-btn.on { color: var(--wb-fg); border-color: var(--wb-dim); }
       .wb-chevron.down { transform: rotate(90deg); display: inline-flex; }
@@ -2169,26 +2594,26 @@
         background: var(--wb-pop); border: 1px solid var(--wb-line); border-radius: 10px;
         box-shadow: var(--wb-shadow); padding: 6px; }
       .wb-filter-menu .wb-menu-item.active { font-weight: 600; color: var(--wb-accent); }
-      .wb-fav-filter { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--wb-fg2);
+      .wb-fav-filter { display: inline-flex; align-items: center; gap: 6px; font-size: var(--wb-fs-2); color: var(--wb-fg2);
         cursor: pointer; user-select: none; white-space: nowrap; }
       .wb-fav-filter.on { color: var(--wb-fg); }
       .wb-fav-filter input { accent-color: var(--wb-accent); margin: 0; }
 
       /* 面包屑 */
-      .wb-crumb { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--wb-dim);
+      .wb-crumb { display: flex; align-items: center; gap: 6px; font-size: var(--wb-fs-2); color: var(--wb-dim);
         padding: 2px 24px 8px; flex-wrap: wrap; }
       .wb-crumb-link { cursor: pointer; border-radius: 4px; padding: 0 2px; }
       .wb-crumb-link:hover { color: var(--wb-fg); background: var(--wb-hover); }
       .wb-crumb-cur { color: var(--wb-fg); font-weight: 500; }
       .wb-crumb-sep { color: var(--wb-line-strong); }
       /* 页内 tab（最近访问 / 我的收藏） */
-      .wb-tabbar { display: flex; align-items: center; gap: 24px; padding: 2px 16px 8px; }
-      .wb-tab { font-size: 14px; color: var(--wb-dim); padding: 4px 0 6px; cursor: pointer; user-select: none;
+      .wb-tabbar { display: flex; align-items: center; gap: 4px; padding: 2px 0 0; border-bottom: 1px solid var(--wb-line); }
+      .wb-tab { font-size: var(--wb-fs); font-weight: 500; color: var(--wb-dim); padding: 10px 20px; margin-bottom: -1px; cursor: pointer; user-select: none;
         border-bottom: 2px solid transparent; transition: color .15s, border-color .15s; }
       .wb-tab:hover { color: var(--wb-fg2); }
       .wb-tab.on { color: var(--wb-fg); font-weight: 600; border-bottom-color: var(--wb-accent); }
-      .wb-tab-note { margin-left: auto; font-size: 12px; color: var(--wb-dim); }
-      .wb-search-meta { padding: 2px 24px 8px; font-size: 12px; color: var(--wb-dim); }
+      .wb-tab-note { margin-left: auto; font-size: var(--wb-fs-3); color: var(--wb-dim); }
+      .wb-search-meta { padding: 2px 24px 8px; font-size: var(--wb-fs-3); color: var(--wb-dim); }
 
       /* 列表 */
       .wb-body { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 0 24px 12px; overflow: hidden; }
@@ -2196,19 +2621,21 @@
       .wb-list::-webkit-scrollbar { width: 8px; }
       .wb-list::-webkit-scrollbar-thumb { background: var(--wb-line-strong); border-radius: 4px; }
       .wb-list-header { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 16px;
-        padding: 10px 16px; border-bottom: 1px solid var(--wb-line); background: var(--wb-bg);
-        color: var(--wb-dim); font-size: 13px; font-weight: 600; letter-spacing: .3px; }
+        padding: 13px 16px; border-bottom: 1px solid var(--wb-line); background: var(--wb-bg);
+        color: var(--wb-dim); font-size: var(--wb-fs); font-weight: 600; letter-spacing: .3px; }
       .wb-list-header .sortable { cursor: pointer; user-select: none; display: inline-flex; align-items: center; gap: 2px; }
       .wb-list-header .sortable:hover, .wb-list-header .is-sorted { color: var(--wb-fg); }
-      .wb-sort-arrow { font-size: 11px; }
-      .wb-row { display: flex; align-items: center; gap: 16px; height: 46px; padding: 0 16px;
-        font-size: 14px; cursor: default; transition: background .12s; border-radius: 6px; }
+      .wb-sort-arrow { font-size: var(--wb-fs-4); }
+      .wb-row { display: flex; align-items: center; gap: 16px; min-height: calc(46px + var(--wb-fs-delta)); padding: 0 16px;
+        font-size: var(--wb-fs); cursor: default; transition: background .12s; }
       .wb-row:hover { background: var(--wb-hover); }
       .wb-row.is-selected { background: var(--wb-active); }
       .wb-row.is-open { background: var(--wb-hover); }
       .wb-row-group { cursor: pointer; }
-      .wb-row-group .wb-taskname { font-weight: 600; color: var(--wb-fg); }
+      .wb-taskname { font-weight: 600; color: var(--wb-fg); }
       .wb-row-l1 { cursor: pointer; padding-left: 36px; }
+      .wb-ses-jump { display: inline-flex; align-items: center; justify-content: center; border-radius: 6px; cursor: pointer; }
+      .wb-ses-jump:hover { background: var(--wb-bg-sub); }
       .wb-row-l2 { padding-left: 72px; }
       .wb-checkcol { width: 20px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
       .wb-checkbox { width: 16px; height: 16px; border: 1.5px solid var(--wb-dim); border-radius: 3px;
@@ -2227,7 +2654,7 @@
       .wb-filename { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--wb-fg); font-weight: 400; }
       .wb-filename.clickable { cursor: pointer; }
       .wb-filename.clickable:hover { text-decoration: underline; }
-      .wb-subpath { font-size: 12px; color: var(--wb-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .wb-subpath { font-size: var(--wb-fs-3); color: var(--wb-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .wb-star { color: #f5a623; display: inline-flex; flex-shrink: 0; }
       .wb-pin { color: var(--wb-dim); display: inline-flex; flex-shrink: 0; }
       .wb-pin.drifted { color: var(--wb-warn); }
@@ -2236,11 +2663,11 @@
       .wb-row:hover .wb-spark { opacity: 1; }
       .wb-spark:hover { background: var(--wb-active); color: var(--wb-fg); }
       .wb-pill { flex-shrink: 0; height: 18px; padding: 0 8px; border-radius: 6px; background: var(--wb-bg-sub);
-        color: var(--wb-fg2); font-size: 11px; font-weight: 500; display: inline-flex; align-items: center; }
+        color: var(--wb-fg2); font-size: var(--wb-fs-4); font-weight: 500; display: inline-flex; align-items: center; }
       .wb-tag { flex-shrink: 0; height: 18px; padding: 0 6px; border-radius: 4px; background: var(--wb-bg-sub);
-        color: var(--wb-fg2); font-size: 11px; display: inline-flex; align-items: center; }
+        color: var(--wb-fg2); font-size: var(--wb-fs-4); display: inline-flex; align-items: center; }
       .wb-tag.warn { background: var(--wb-warn-bg); color: var(--wb-warn); }
-      .wb-col { width: 88px; flex-shrink: 0; color: var(--wb-fg2); font-size: 13px; text-align: left;
+      .wb-col { width: 88px; flex-shrink: 0; color: var(--wb-fg2); font-size: var(--wb-fs); text-align: left;
         overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .wb-col-actions { width: 60px; flex-shrink: 0; display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
       .wb-col-actions.wb-row-actions-visible { width: auto; gap: 6px; }
@@ -2253,11 +2680,11 @@
       .wb-icon-btn.danger { color: var(--wb-dim); }
       .wb-icon-btn.danger:hover { background: rgba(216,57,49,.1); color: var(--wb-danger); }
       .wb-icon-btn.danger.on { color: var(--wb-danger); background: rgba(216,57,49,.12); }
-      .wb-hit-line { font-size: 12px; color: var(--wb-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
-      .wb-rename { flex: 1; min-width: 0; font-size: 13px; padding: 2px 6px; border: 1px solid var(--wb-accent);
+      .wb-hit-line { font-size: var(--wb-fs-3); color: var(--wb-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+      .wb-rename { flex: 1; min-width: 0; font-size: var(--wb-fs-2); padding: 2px 6px; border: 1px solid var(--wb-accent);
         border-radius: 4px; background: var(--wb-bg); color: var(--wb-fg); outline: none; }
       .wb-mini-btn { height: 26px; padding: 0 10px; border: 1px solid var(--wb-line-strong); border-radius: 6px;
-        background: var(--wb-bg); color: var(--wb-fg); font-size: 12px; cursor: pointer; white-space: nowrap; flex-shrink: 0; }
+        background: var(--wb-bg); color: var(--wb-fg); font-size: var(--wb-fs-3); cursor: pointer; white-space: nowrap; flex-shrink: 0; }
       .wb-mini-btn:hover { border-color: var(--wb-dim); }
       .wb-mini-btn.ok { background: var(--wb-accent); border-color: var(--wb-accent); color: #fff; }
       .wb-mini-btn.ok:hover { filter: brightness(1.08); }
@@ -2272,6 +2699,28 @@
         background: linear-gradient(180deg, var(--wb-line-strong), var(--wb-line));
         transform-origin: center; animation: wb-jelly 1.15s cubic-bezier(.45,.05,.55,.95) infinite; }
       .wb-skel-icon { width: 20px; height: 20px; border-radius: 5px; flex-shrink: 0; }
+      /* 正文/抽屉加载骨架 */
+      .wb-doc-skel { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 14px; }
+      .wb-doc-skel-line { height: 12px; border-radius: 6px; }
+      /* 目录树加载骨架（行距与树行一致） */
+      .wb-tree-skel { display: flex; flex-direction: column; gap: 2px; padding: 0 2px; }
+      .wb-tree-skel-row { display: flex; align-items: center; gap: 6px; padding: 8px 10px; }
+      .wb-tree-skel-ico { width: 15px; height: 15px; border-radius: 4px; flex-shrink: 0; }
+      .wb-tree-skel-name { height: 11px; }
+      /* 表格加载骨架：跟随文档预览的浅色网格 */
+      .wb-sheet-skel { flex: 1; min-height: 0; display: flex; flex-direction: column; background: #fff; color-scheme: light; }
+      .wb-sheet-skel-fx { flex: none; height: 28px; display: flex; align-items: center; gap: 12px;
+        padding: 0 12px; border-bottom: 1px solid #d4d4d4; }
+      .wb-sheet-skel .wb-skel-block { background: #eceef1; }
+      .wb-sheet-skel-grid { flex: 1; min-height: 0; overflow: hidden; }
+      .wb-sheet-skel-row { display: flex; height: 24px; }
+      .wb-sheet-skel-row.head { background: #f4f5f8; }
+      .wb-sheet-skel-row.head .wb-sheet-skel-cell { background: transparent; animation: none; }
+      .wb-sheet-skel-cell { flex: 1; height: 100%; border-right: 1px solid #e6e6e6; border-bottom: 1px solid #e6e6e6;
+        background: #f3f4f6; animation: wb-skel-pulse 1.15s ease-in-out infinite; }
+      .wb-sheet-skel-cell:first-child { flex: none; width: 46px; }
+      .wb-sheet-skel-row:nth-child(3n) .wb-sheet-skel-cell { animation-delay: .15s; }
+      @keyframes wb-skel-pulse { 0%, 100% { opacity: .5; } 50% { opacity: 1; } }
       .wb-skel-row:nth-child(2n) .wb-skel-block { animation-delay: .12s; }
       .wb-skel-row:nth-child(3n) .wb-skel-block { animation-delay: .24s; }
       .wb-skel-row:nth-child(5n) .wb-skel-block { animation-delay: .36s; }
@@ -2287,15 +2736,15 @@
 
       /* 空状态 */
       .wb-empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
-        gap: 8px; padding: 64px 24px; color: var(--wb-dim); font-size: 14px; text-align: center; }
+        gap: 8px; padding: 64px 24px; color: var(--wb-dim); font-size: var(--wb-fs); text-align: center; }
       .wb-empty-icon { color: var(--wb-line-strong); margin-bottom: 4px; }
-      .wb-empty-sub { font-size: 12px; }
+      .wb-empty-sub { font-size: var(--wb-fs-3); }
 
       /* 浮层菜单 */
       .wb-menu-mask { position: fixed; inset: 0; z-index: 70; }
       .wb-menu { position: fixed; z-index: 71; min-width: 168px; background: var(--wb-pop);
         border: 1px solid var(--wb-line); border-radius: 10px; box-shadow: var(--wb-shadow); padding: 6px; }
-      .wb-menu-item { display: flex; align-items: center; gap: 10px; padding: 8px 12px; font-size: 13px;
+      .wb-menu-item { display: flex; align-items: center; gap: 10px; padding: 8px 12px; font-size: var(--wb-fs-2);
         color: var(--wb-fg); border-radius: 6px; cursor: pointer; white-space: nowrap; }
       .wb-menu-item:hover { background: var(--wb-hover); }
       .wb-menu-item.danger { color: var(--wb-danger); }
@@ -2311,19 +2760,21 @@
       .wb-selbar { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 55;
         display: flex; align-items: center; gap: 10px; padding: 8px 14px; background: var(--wb-pop);
         border: 1px solid var(--wb-line); border-radius: 10px; box-shadow: var(--wb-shadow); }
-      .wb-selbar-count { font-size: 13px; color: var(--wb-fg2); }
+      .wb-selbar-count { font-size: var(--wb-fs-2); color: var(--wb-fg2); }
 
       /* 本地产物弹层（覆盖整页） */
       .wb-overlay { position: absolute; inset: 0; z-index: 30; display: flex; flex-direction: column;
         background: var(--wb-bg); animation: wb-fadein .15s ease; }
       @keyframes wb-fadein { from { opacity: 0 } to { opacity: 1 } }
       .wb-overlay-top { display: flex; align-items: center; gap: 12px; padding: 14px 24px 4px; flex-shrink: 0; }
-      .wb-back-link { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--wb-fg2);
+      .wb-back-link { display: inline-flex; align-items: center; gap: 6px; font-size: var(--wb-fs-2); color: var(--wb-fg2);
         cursor: pointer; padding: 4px 8px; border-radius: 6px; }
       .wb-back-link:hover { background: var(--wb-hover); color: var(--wb-fg); }
-      .wb-overlay-title { font-size: 16px; font-weight: 600; }
+      .wb-overlay-title { font-size: calc(var(--wb-fs) + 2px); font-weight: 600; }
       /* 从产物气泡跳转时定位到的会话行 */
-      .wb-row-l1.wb-focus { background: rgba(28,110,212,.08); box-shadow: inset 2px 0 0 var(--wb-accent); }
+      .wb-row-l1.wb-focus, .wb-row-l2.wb-focus { background: rgba(28,110,212,.08); box-shadow: inset 2px 0 0 var(--wb-accent); }
+      @keyframes wb-row-flash { 0% { background: rgba(28,110,212,.22); } 100% { background: rgba(28,110,212,.08); } }
+      .wb-row.wb-flash { animation: wb-row-flash 1.1s ease-out; }
 
       /* 右侧抽屉 */
       .wb-drawer { position: absolute; top: 0; right: 0; bottom: 0; width: min(560px, 58%); z-index: 40;
@@ -2333,17 +2784,17 @@
       @keyframes wb-slidein { from { transform: translateX(40px); opacity: 0 } to { transform: none; opacity: 1 } }
       .wb-drawer-head { display: flex; align-items: center; gap: 8px; padding: 12px 16px;
         border-bottom: 1px solid var(--wb-line); flex-shrink: 0; color: var(--wb-fg2); }
-      .wb-drawer-title { font-size: 14px; font-weight: 600; color: var(--wb-fg);
+      .wb-drawer-title { font-size: var(--wb-fs); font-weight: 600; color: var(--wb-fg);
         overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-      .wb-drawer-path { padding: 6px 16px; font-size: 12px; color: var(--wb-dim); flex-shrink: 0;
+      .wb-drawer-path { padding: 6px 16px; font-size: var(--wb-fs-3); color: var(--wb-dim); flex-shrink: 0;
         overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .wb-drawer-body { flex: 1; min-height: 0; display: flex; overflow: hidden; }
-      .wb-pre { flex: 1; margin: 0; overflow: auto; padding: 20px 24px; font-size: 13px; line-height: 1.7;
-        font-family: Consolas, Menlo, monospace; color: var(--wb-fg); white-space: pre-wrap; word-break: break-all; }
+      .wb-pre { flex: 1; margin: 0; overflow: auto; padding: 20px 24px; font-size: var(--wb-fs-2); line-height: 1.7;
+        font-family: var(--wb-font-code); color: var(--wb-fg); white-space: pre-wrap; word-break: break-all; }
 
       /* 代码块视图：行号 + 语法高亮 */
       .wb-code { flex: 1; overflow: auto; padding: 14px 0 24px; counter-reset: wbline;
-        font-family: Consolas, Menlo, monospace; font-size: 13px; line-height: 1.7; }
+        font-family: var(--wb-font-code); font-size: var(--wb-fs-2); line-height: 1.7; }
       .wb-cl { display: flex; min-height: 1.7em; padding-right: 20px; }
       .wb-cl:hover { background: var(--wb-hover); }
       .wb-lineno { flex-shrink: 0; width: 48px; padding-right: 14px; text-align: right;
@@ -2360,9 +2811,9 @@
         border-bottom: 1px solid var(--wb-line); flex-shrink: 0; color: var(--wb-dim); }
       .wb-find-input { flex: 1; min-width: 0; height: 26px; border: 1px solid var(--wb-line-strong);
         border-radius: 6px; background: var(--wb-bg); color: var(--wb-fg); padding: 0 8px;
-        font-size: 13px; font-family: inherit; outline: none; }
+        font-size: var(--wb-fs-2); font-family: inherit; outline: none; }
       .wb-find-input:focus { border-color: var(--wb-accent); }
-      .wb-find-count { font-size: 12px; min-width: 46px; text-align: right; font-variant-numeric: tabular-nums; }
+      .wb-find-count { font-size: var(--wb-fs-3); min-width: 46px; text-align: right; font-variant-numeric: tabular-nums; }
       mark.wb-hit { background: var(--wb-mark); color: inherit; border-radius: 2px; }
       mark.wb-hit.is-active { background: var(--wb-mark-on); color: #1f2329; }
 
@@ -2370,42 +2821,77 @@
       .wb-detail { flex: 1; min-height: 0; display: flex; flex-direction: column; }
       .wb-detail-bar { display: flex; align-items: center; gap: 10px; padding: 10px 16px 0; }
       .wb-detail-bar .wb-crumb { padding: 0; }
-      .wb-save-state { font-size: 12px; color: var(--wb-dim); }
+      .wb-save-state { font-size: var(--wb-fs-3); color: var(--wb-dim); }
       .wb-detail-title-row { display: flex; align-items: center; gap: 10px; padding: 8px 16px 12px;
         border-bottom: 1px solid var(--wb-line); }
       .wb-detail-title { flex: 1; min-width: 0; border: 0; outline: none; background: transparent;
-        color: var(--wb-fg); font-size: 22px; font-weight: 600; padding: 2px 0; font-family: inherit; }
+        color: var(--wb-fg); font-size: calc(var(--wb-fs) + 8px); font-weight: 600; padding: 2px 0; font-family: inherit; }
       .wb-detail-body { flex: 1; min-height: 0; display: flex; }
-      .wb-hint { flex: 1; padding: 24px; color: var(--wb-dim); font-size: 13px; }
+      .wb-hint { flex: 1; padding: 24px; color: var(--wb-dim); font-size: var(--wb-fs-2); }
       .wb-hint-actions { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 4px; }
       .wb-fallback-actions { display: flex; gap: 8px; margin-top: 12px; }
-      .wb-md-body { flex: 1; min-width: 0; overflow-y: auto; padding: 24px 32px; font-size: 15px; line-height: 1.85; }
+      .wb-md-body { flex: 1; min-width: 0; overflow-y: auto; padding: 24px 32px; font-size: var(--wb-fs); line-height: 1.85; }
       .wb-toc { width: 220px; flex-shrink: 0; border-left: 1px solid var(--wb-line); overflow-y: auto; padding: 12px; }
-      .wb-toc-item { font-size: 12px; cursor: pointer; padding: 4px 6px; border-radius: 6px; color: var(--wb-fg2);
+      .wb-toc-item { font-size: var(--wb-fs-3); cursor: pointer; padding: 4px 6px; border-radius: 6px; color: var(--wb-fg2);
         overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .wb-toc-item:hover { background: var(--wb-hover); color: var(--wb-fg); }
       .wb-editor { flex: 1; border: 0; outline: none; resize: none; background: transparent; color: var(--wb-fg);
-        font-size: 14px; line-height: 1.8; font-family: Consolas, Menlo, monospace; padding: 24px 32px; }
+        font-size: var(--wb-fs); line-height: 1.8; font-family: var(--wb-font-code); padding: 24px 32px; }
       .wb-html-frame { flex: 1; border: 0; width: 100%; background: #fff; }
       .wb-csv { flex: 1; overflow: auto; padding: 20px; }
-      .wb-csv table { border-collapse: collapse; font-size: 13px; width: 100%; }
+      .wb-csv table { border-collapse: collapse; font-size: var(--wb-fs-2); width: 100%; }
       .wb-csv th, .wb-csv td { border: 1px solid var(--wb-line); padding: 5px 12px; text-align: left; }
       .wb-csv th { background: var(--wb-bg-sub); font-weight: 600; }
+      /* 表格预览：对齐宿主文档预览（FortuneSheet）的浅色网格、公式栏与底部页签 */
+      .wb-sheet-body { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column;
+        background: #fff; color-scheme: light; color: #222; font-family: var(--wb-font); }
+      /* 表格是文档内容：网格字号/行高保持表格自身的 13px，不随界面字号放大 */
+      .wb-sheet-notice { flex: none; padding: 8px 12px; font-size: 12px; line-height: 1.5;
+        color: var(--dsw-alias-state-warn-label, #8a5b00); background: var(--dsw-alias-state-warn-tertiary, #fff7e6); }
+      .wb-sheet-fx { flex: none; display: flex; align-items: center; height: 28px;
+        border-bottom: 1px solid #d4d4d4; background: #fff; font-size: 13px; color: #000; }
+      .wb-sheet-name { flex: none; width: 99px; text-align: center; color: #444;
+        border-right: 1px solid #d4d4d4; overflow: hidden; white-space: nowrap; }
+      .wb-sheet-fxlabel { flex: none; margin: 0 10px 0 12px; font-style: italic; color: #9a9a9a; }
+      .wb-sheet-fxtext { flex: 1; min-width: 0; overflow: auto; white-space: nowrap; scrollbar-width: none; }
+      .wb-sheet-scroll { flex: 1; min-height: 0; overflow: auto; background: #fff; }
+      .wb-sheet-grid { border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: 13px; line-height: 19px; }
+      .wb-sheet-grid th, .wb-sheet-grid td { height: 20px; padding: 0 5px; font-weight: 400;
+        border-right: 1px solid #e6e6e6; border-bottom: 1px solid #e6e6e6; box-sizing: border-box; }
+      .wb-sheet-grid thead th { position: sticky; top: 0; z-index: 2; text-align: center;
+        font-size: 12px; color: #555; background: #f4f5f8; border-color: #d4d4d4; }
+      .wb-sheet-grid .wb-sheet-rownum { position: sticky; left: 0; z-index: 1; width: 46px;
+        text-align: center; font-size: 12px; color: #555; background: #f4f5f8; border-right-color: #d4d4d4; }
+      .wb-sheet-grid thead .wb-sheet-corner { z-index: 3; }
+      .wb-sheet-grid td.wb-sheet-cell { background: #fff; overflow: hidden; white-space: pre;
+        text-overflow: clip; cursor: cell; }
+      .wb-sheet-grid td.a-r { text-align: right; }
+      .wb-sheet-grid td.a-c { text-align: center; }
+      .wb-sheet-grid td.wb-sheet-sel { box-shadow: inset 0 0 0 2px #0188fb; }
+      .wb-sheet-tabs { flex: none; display: flex; align-items: flex-end; height: 31px; padding: 0 12px;
+        background: #fafafc; border-top: 1px solid #e0e0e0; overflow-x: auto; scrollbar-width: none; }
+      .wb-sheet-tab { flex: none; max-width: 220px; height: 29px; padding: 0 14px; margin-right: -1px;
+        font-size: 13px; line-height: 29px; color: #676464; background: #fafafc;
+        border: 1px solid #e0e0e0; border-top: none; cursor: pointer;
+        overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .wb-sheet-tab.on { background: #efefef; color: #222; cursor: default; }
+      .wb-sheet-empty { flex: 1; display: flex; align-items: center; justify-content: center;
+        min-height: 0; padding: 24px; font-size: 13px; color: #666; background: #fff; }
 
       /* Markdown 渲染 */
       .wb-md h1, .wb-md h2, .wb-md h3, .wb-md h4 { margin: 1.2em 0 .5em; border-bottom: 1px solid var(--wb-line); padding-bottom: .25em; color: var(--wb-fg); }
       .wb-md p { margin: .7em 0; }
       .wb-md pre { background: var(--wb-bg-sub); border: 1px solid var(--wb-line); border-radius: 8px; padding: 12px; overflow-x: auto; }
-      .wb-md code { font-family: Consolas, Menlo, monospace; font-size: 13px; }
+      .wb-md code { font-family: var(--wb-font-code); font-size: var(--wb-fs-2); }
       .wb-md blockquote { border-left: 3px solid var(--wb-line); margin: .7em 0; padding: .3em 1em; color: var(--wb-dim); }
       .wb-md table { border-collapse: collapse; margin: .9em 0; }
-      .wb-md th, .wb-md td { border: 1px solid var(--wb-line); padding: 5px 12px; font-size: 13px; }
+      .wb-md th, .wb-md td { border: 1px solid var(--wb-line); padding: 5px 12px; font-size: var(--wb-fs-2); }
       .wb-md a { color: var(--wb-accent); }
 
       /* 提示条 */
       .wb-toast { position: absolute; left: 50%; bottom: 72px; transform: translateX(-50%); z-index: 80;
         padding: 8px 16px; border-radius: 8px; background: var(--wb-fg); color: var(--wb-bg);
-        font-size: 12px; cursor: pointer; box-shadow: var(--wb-shadow); }
+        font-size: var(--wb-fs-3); cursor: pointer; box-shadow: var(--wb-shadow); }
 
       /* 链接弹窗 */
       .wb-modal-mask { position: fixed; inset: 0; z-index: 90; background: rgba(0,0,0,.35);
@@ -2414,17 +2900,17 @@
         padding: 18px; display: flex; flex-direction: column; gap: 10px; }
       .wb-modal.wide { width: 420px; }
       .wb-modal.wb-modal-auto { width: 680px; max-width: 92vw; max-height: 86vh; overflow-y: auto; }
-      .wb-auto-section { font-size: 13px; font-weight: 600; margin-top: 6px; }
-      .wb-auto-note { font-size: 12px; color: var(--wb-dim); }
+      .wb-auto-section { font-size: var(--wb-fs-2); font-weight: 600; margin-top: 6px; }
+      .wb-auto-note { font-size: var(--wb-fs-3); color: var(--wb-dim); }
       .wb-rule-row { display: flex; align-items: center; gap: 8px; }
       .wb-rule-row .wb-modal-input { flex: 1; min-width: 0; }
       .wb-auto-add { align-self: flex-start; }
-      .wb-modal-sub { font-size: 12px; color: var(--wb-dim); margin-top: -4px; }
+      .wb-modal-sub { font-size: var(--wb-fs-3); color: var(--wb-dim); margin-top: -4px; }
       .wb-field { display: flex; align-items: center; gap: 10px; }
-      .wb-field-label { width: 44px; flex-shrink: 0; font-size: 12px; color: var(--wb-fg2); text-align: right; }
+      .wb-field-label { width: 44px; flex-shrink: 0; font-size: var(--wb-fs-3); color: var(--wb-fg2); text-align: right; }
       .wb-field .wb-modal-input { flex: 1; }
-      .wb-modal-static { font-size: 13px; color: var(--wb-fg); }
-      .wb-cloud-status { font-size: 12px; color: var(--wb-fg2); background: var(--wb-bg-sub);
+      .wb-modal-static { font-size: var(--wb-fs-2); color: var(--wb-fg); }
+      .wb-cloud-status { font-size: var(--wb-fs-3); color: var(--wb-fg2); background: var(--wb-bg-sub);
         border-radius: 6px; padding: 6px 10px; word-break: break-all; }
       .wb-dot-on { width: 7px; height: 7px; border-radius: 50%; background: #2ea043; flex-shrink: 0; }
       /* 云同步状态灯：灰=待首次同步 黄=同步中 绿=成功 红=失败 */
@@ -2438,28 +2924,28 @@
       .wb-pins-hint.clickable { cursor: pointer; border-radius: 6px; }
       .wb-pins-hint.clickable:hover { background: var(--wb-hover); color: var(--wb-fg2); }
       .wb-pins-hint.has-drift { color: var(--wb-warn); }
-      .wb-pins-warn { font-size: 11px; color: var(--wb-warn); }
+      .wb-pins-warn { font-size: var(--wb-fs-4); color: var(--wb-warn); }
       .wb-pins-list { display: flex; flex-direction: column; gap: 6px; max-height: 46vh; overflow-y: auto; }
       .wb-pin-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px;
         border: 1px solid var(--wb-line); border-radius: 8px; }
       .wb-pin-icon { display: inline-flex; color: var(--wb-dim); }
       .wb-pin-icon.drifted { color: var(--wb-warn); }
       .wb-pin-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-      .wb-pin-path { font-size: 12px; color: var(--wb-fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-      .wb-pin-meta { font-size: 11px; color: var(--wb-dim); }
+      .wb-pin-path { font-size: var(--wb-fs-3); color: var(--wb-fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .wb-pin-meta { font-size: var(--wb-fs-4); color: var(--wb-dim); }
       /* 本地产物弹层顶部的会话汇总条 */
       .wb-snap { display: flex; align-items: center; gap: 8px; margin: 0 24px 10px; padding: 7px 12px;
         border: 1px solid var(--wb-line); background: var(--wb-bg-sub); border-radius: 8px;
-        font-size: 12px; color: var(--wb-fg2); flex-shrink: 0; }
+        font-size: var(--wb-fs-3); color: var(--wb-fg2); flex-shrink: 0; }
       .wb-snap-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .wb-snap-link { color: var(--wb-accent); cursor: pointer; flex-shrink: 0; }
       .wb-snap-link:hover { text-decoration: underline; }
       .wb-snap-close { display: inline-flex; cursor: pointer; color: var(--wb-dim); padding: 2px; border-radius: 4px; }
       .wb-snap-close:hover { background: var(--wb-hover); color: var(--wb-fg); }
       select.wb-modal-input { appearance: auto; }
-      .wb-modal-title { font-size: 15px; font-weight: 600; }
+      .wb-modal-title { font-size: var(--wb-fs); font-weight: 600; }
       .wb-modal-input { height: 34px; padding: 0 10px; border: 1px solid var(--wb-line-strong); border-radius: 8px;
-        background: var(--wb-bg); color: var(--wb-fg); font-size: 13px; outline: none; }
+        background: var(--wb-bg); color: var(--wb-fg); font-size: var(--wb-fs-2); outline: none; }
       .wb-modal-input:focus { border-color: var(--wb-accent); }
       .wb-modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
       /* 产物动作按钮（上传/分享）：slot 注入的三处（交付卡片 / review tab / 文档预览工具栏）容器自带间距；
@@ -2477,10 +2963,10 @@
       .wb-stab-head { display: flex; align-items: center; justify-content: space-between; gap: 8px;
         padding: 10px 10px 8px 12px; flex-shrink: 0; }
       .wb-stab-title { display: flex; align-items: center; gap: 8px; min-width: 0;
-        font-size: 13px; font-weight: 600; color: var(--wb-fg); }
+        font-size: var(--wb-fs-2); font-weight: 600; color: var(--wb-fg); }
       .wb-stab-ops { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
       .wb-stab-note { margin: 0 12px 8px; padding: 6px 10px; border-radius: 6px; flex-shrink: 0;
-        font-size: 12px; color: var(--wb-warn); background: var(--wb-warn-bg); }
+        font-size: var(--wb-fs-3); color: var(--wb-warn); background: var(--wb-warn-bg); }
       .wb-stab-list { flex: 1; min-height: 0; overflow-y: auto; padding: 0 6px 12px; }
       /* 行 = 对话式交付卡片：白底描边、对话正文字号（14/24 + 13/18 副行） */
       .wb-stab-row { display: flex; align-items: center; gap: 10px; padding: 9px 10px;
@@ -2508,10 +2994,10 @@
       .wb-stab-row:hover .wb-stab-open, .wb-stab-row:focus-visible .wb-stab-open,
       .wb-stab-row:focus-within .wb-stab-open { opacity: 1; }
       .wb-stab-empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
-        gap: 6px; padding: 24px 20px; text-align: center; font-size: 13px; color: var(--wb-fg2); }
+        gap: 6px; padding: 24px 20px; text-align: center; font-size: var(--wb-fs-2); color: var(--wb-fg2); }
       .wb-stab-empty-icon { color: var(--wb-dim); margin-bottom: 2px; }
-      .wb-stab-empty-sub { font-size: 12px; color: var(--wb-dim); line-height: 1.5; }
-      .wb-stab-scan { flex-shrink: 0; padding: 6px 14px 10px; font-size: 11px; color: var(--wb-dim); }
+      .wb-stab-empty-sub { font-size: var(--wb-fs-3); color: var(--wb-dim); line-height: 1.5; }
+      .wb-stab-scan { flex-shrink: 0; padding: 6px 14px 10px; font-size: var(--wb-fs-4); color: var(--wb-dim); }
       /* 顶部「会话产物」视图页：与对话正文同列宽/字体，整列透明底 */
       .wb-stab-viewwrap { flex: 1; min-height: 0; display: flex; flex-direction: column;
         width: 100%; padding: 16px calc(var(--dsh-composer-side-clearance, 16px) + 16px); overflow: hidden; }
@@ -2696,8 +3182,6 @@
         }
       }
 
-      const tagOf = (a) => a.kind === 'pending' ? '待确认' : a.kind === 'relocated' ? '已归位' : '会话产物'
-
       const renderRow = (a, i) => {
         const full = a.abs || a.sourcePath || a.libPath || ''
         const name = String(full).split(/[\\/]/).pop() || '未命名文件'
@@ -2711,7 +3195,7 @@
           h('div', { className: 'wb-stab-main' },
             h('div', { className: 'wb-stab-name' },
               h('span', { className: 'wb-filename' }, name),
-              h('span', { className: 'wb-tag' + (a.kind === 'pending' ? ' warn' : '') }, tagOf(a))),
+              a.kind === 'pending' && h('span', { className: 'wb-tag warn' }, '待确认')),
             h('div', { className: 'wb-stab-sub' },
               h('span', null, typeLabel(name)),
               h('span', null, '·'),
@@ -3065,7 +3549,6 @@
       let uiLayout
       try { uiLayout = typeof ctx.get === 'function' ? ctx.get('layout') : undefined } catch { uiLayout = undefined }
       if (!uiLayout) { try { uiLayout = ctx.layout } catch { uiLayout = undefined } }
-
       const openArtifactNav = (item) => {
         const intent = {
           sessionId: item && item.sessionId && item.sessionId !== '未知会话' ? item.sessionId : undefined,

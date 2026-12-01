@@ -25,6 +25,7 @@ import {
 import { loadConfig, saveConfig } from './config.js'
 import { runMaintenance } from './maintenance.js'
 import { listFileNotices } from './notices.js'
+import { parseXlsx } from './sheet.js'
 
 /** 页面内可预览的文本后缀；其余一律提示不支持预览（防二进制塞爆响应）。 */
 const TEXT_EXT = new Set([
@@ -33,6 +34,7 @@ const TEXT_EXT = new Set([
   '.go', '.java', '.sh', '.ps1', '.bat', '.log', '.ini', '.sql', '.vue',
 ])
 const MAX_PREVIEW_BYTES = 512 * 1024
+const MAX_SHEET_BYTES = 20 * 1024 * 1024
 
 
 /** 最小合法 Office 模板（stored zip）：新建 .docx/.xlsx/.pptx 时落盘为可打开的空文件。 */
@@ -409,6 +411,49 @@ export function registerRoutes(ctx: WebContext): void {
               return
             }
 
+            if (route === '/sheet' && req.method === 'GET') {
+              // 表格预览：xlsx 由服务端解包解析成二维表（不把二进制塞给页面）
+              const raw = (url.searchParams.get('path') || '').replaceAll('\\', '/')
+              const wantsAbs = url.searchParams.get('abs') === '1'
+              if (!raw) {
+                sendJson(res, 400, { error: '参数错误' })
+                return
+              }
+              let file: string
+              if (wantsAbs) {
+                if (!(await artifactAllowed(raw))) {
+                  sendJson(res, 403, { error: '路径不在会话产物白名单内' })
+                  return
+                }
+                file = raw
+              } else {
+                file = safeJoin(raw)
+              }
+              if (!existsSync(file)) {
+                sendJson(res, 404, { error: '文件不存在' })
+                return
+              }
+              const ext = extname(file).toLowerCase()
+              if (ext === '.xls') {
+                sendJson(res, 415, { error: '旧版 .xls 暂不支持预览，可用默认应用打开' })
+                return
+              }
+              if (ext !== '.xlsx') {
+                sendJson(res, 415, { error: '不是表格文件' })
+                return
+              }
+              if (statSync(file).size > MAX_SHEET_BYTES) {
+                sendJson(res, 413, { error: '文件过大，暂不支持预览' })
+                return
+              }
+              try {
+                sendJson(res, 200, parseXlsx(await readFile(file)))
+              } catch (err) {
+                sendJson(res, 422, { error: '表格解析失败：' + ((err as Error).message || String(err)) })
+              }
+              return
+            }
+
             // 二进制/超大文件的兜底：交给系统默认应用打开，或在资源管理器中定位
             if (route === '/open' && req.method === 'POST') {
               const body = JSON.parse(await readBody(req)) as { path?: string; abs?: boolean; action?: string }
@@ -435,12 +480,11 @@ export function registerRoutes(ctx: WebContext): void {
               const isDir = statSync(abs).isDirectory()
               const win = process.platform === 'win32'
               const cmd = win ? 'explorer.exe' : process.platform === 'darwin' ? 'open' : 'xdg-open'
-              // explorer.exe 不认正斜杠：/select,F:/a/b 会静默失败，必须先转成反斜杠
+              // explorer.exe 不认正斜杠，先转反斜杠
               const target = win ? abs.replaceAll('/', '\\') : abs
-              // 打开所在文件夹：Windows 用 /select 定位文件；其它平台打开父目录
-              const args = wantFolder && !isDir
-                ? win ? ['/select,', target] : [dirname(abs)]
-                : [target]
+              // 打开所在文件夹：直接开父目录。不用 explorer /select——大目录枚举要好几秒
+              const folder = win ? dirname(abs).replaceAll('/', '\\') : dirname(abs)
+              const args = wantFolder && !isDir ? [folder] : [target]
               try {
                 spawn(cmd, args, { detached: true, stdio: 'ignore' }).unref()
               } catch {

@@ -347,6 +347,32 @@
       if (files[body.path] !== undefined) files[body.path] = body.content
       return mockJson({ ok: true })
     }
+    if (path === '/sheet') {
+      const head = ['渠道', '本月销售额', '订单数', '环比', '负责人'].map(v => ({ v }))
+      const rows = [head]
+      const data = [
+        ['4399 主站', '1,204,300', '3,218', '+12.4%', '陈晨'],
+        ['小游戏中心', '868,120', '2,470', '+6.8%', '林远'],
+        ['海外发行', '512,760', '1,102', '-3.1%', '周晓'],
+        ['联运渠道', '236,410', '744', '+21.0%', '陈晨'],
+      ]
+      for (const [a, b, c, d, e] of data) {
+        rows.push([{ v: a }, { v: b, a: 'r' }, { v: c, a: 'r' }, { v: d, a: 'r' }, { v: e }])
+      }
+      const detail = [
+        ['日期', '渠道', '订单号', '金额', '状态'].map(v => ({ v })),
+        ['2026-11-28', '4399 主站', 'NO20261128001', { v: '198.00', a: 'r' }, { v: '已结算', a: 'c' }],
+        ['2026-11-28', '小游戏中心', 'NO20261128002', { v: '68.50', a: 'r' }, { v: '已结算', a: 'c' }],
+        ['2026-11-29', '4399 主站', 'NO20261129001', { v: '328.00', a: 'r' }, { v: '待结算', a: 'c' }],
+      ]
+      return mockJson({
+        sheets: [
+          { name: '月度汇总', rows, rowCount: rows.length, colCount: 5, cols: [120, 110, 90, 80, 90] },
+          { name: '订单明细', rows: detail, rowCount: detail.length, colCount: 5, cols: [110, 110, 140, 90, 80] },
+        ],
+        truncated: false,
+      })
+    }
     if (path === '/file') {
       const p = params.get('path')
       if (/\.(pdf|xlsx?|docx?|pptx?|zip|rar|7z|png|jpe?g|gif|webp|mp4|mov|mp3)$/i.test(p)) return mockJson({ path: p, kind: 'binary', text: null })
@@ -418,11 +444,24 @@
   document.addEventListener('DOMContentLoaded', () => {
     const mod = window.__plugin__
     const slots = { main: null, overlay: [], rightTab: null, convView: null, delivActs: null, reviewActs: null, docActs: null }
+    const sidebarRightMock = {
+      openResource: (address, options) => {
+        window.__lastPreview = { address, options }
+        if (rightMock.onPreview) rightMock.onPreview(address)
+      },
+    }
+    const sessionsMock = {
+      list: { getSnapshot: () => ({ byId: { 'sess-1001': { cwd: 'F:/centos/dsh-library', updatedAt: Date.now() } } }) },
+    }
     const ctx = {
       effect: (fn) => fn(),
+      /* 资料库打开表格/PDF 时按名字取宿主服务（真机走 cordis ctx.get） */
+      get: (name) => name === 'sidebarRight' ? sidebarRightMock : name === 'sessions' ? sessionsMock : undefined,
       /* mock 宿主导航：记录「添加到任务」的预填草稿，便于预览里自验 */
       uiWorkspace: {
         startSession: (workspaceId, options) => { window.__lastStartSession = { workspaceId, options } },
+        /* mock「跳转到该会话」：本地产物会话行的机器人图标点一下 */
+        openSession: (sessionId) => { window.__lastOpenSession = sessionId },
       },
       slots: {
         inject: (name, fn) => {
@@ -450,12 +489,7 @@
           sidebarRightTabs: {
             register: (def) => { rightMock.tabDef = def; return () => {} },
           },
-          sidebarRight: {
-            openResource: (address, options) => {
-              window.__lastPreview = { address, options }
-              if (rightMock.onPreview) rightMock.onPreview(address)
-            },
-          },
+          sidebarRight: sidebarRightMock,
         })
       },
     }
