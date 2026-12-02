@@ -3022,6 +3022,71 @@ window.__ModuleLoader__.load({
                 variant: 'view',
             }));
         }
+        /* ── 迁移提示：本包已改名为 @yxzpro/dsh-library（0.6.1 起）──
+           右下角 toast，每天最多一次，可关闭；「复制命令」给出卸旧装新的命令。 */
+        function MigrationNotice() {
+            const CMD = 'dsh plugin remove dsh-wb-desk && dsh plugin add @yxzpro/dsh-library';
+            const KEY = 'dsh-wb-desk-migrate-notice';
+            const [visible, setVisible] = useState(() => {
+                try {
+                    const last = Number(localStorage.getItem(KEY) || 0);
+                    return !(Date.now() - last < 24 * 3600 * 1000);
+                }
+                catch {
+                    return true;
+                }
+            });
+            const [copied, setCopied] = useState(false);
+            useEffect(() => {
+                if (!visible)
+                    return;
+                try {
+                    localStorage.setItem(KEY, String(Date.now()));
+                }
+                catch { /* 隐私模式就算了 */ }
+                const t = setTimeout(() => setVisible(false), 30000);
+                return () => clearTimeout(t);
+            }, [visible]);
+            if (!visible)
+                return null;
+            const copy = () => {
+                try {
+                    Promise.resolve(navigator.clipboard.writeText(CMD)).then(() => setCopied(true)).catch(() => { });
+                }
+                catch { /* 无剪贴板 */ }
+            };
+            return h('div', {
+                role: 'status',
+                style: {
+                    position: 'fixed', right: '16px', bottom: '16px', zIndex: 2147483000,
+                    width: '360px', maxWidth: 'calc(100vw - 32px)',
+                    background: 'var(--dsw-alias-bg-elevated, #fff)',
+                    color: 'var(--dsw-alias-label-primary, #1f2328)',
+                    border: '1px solid var(--dsw-alias-border-l2, #e5e7eb)',
+                    borderRadius: '10px', boxShadow: '0 8px 28px rgba(0,0,0,0.18)',
+                    padding: '12px 14px', font: '13px/1.5 inherit',
+                },
+            }, h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' } }, h('span', { style: { fontWeight: 600 } }, '「资料库」已改名为 dsh-library'), h('button', {
+                onClick: () => setVisible(false), title: '关闭', 'aria-label': '关闭',
+                style: {
+                    marginLeft: 'auto', border: 'none', background: 'transparent', cursor: 'pointer',
+                    color: 'var(--dsw-alias-label-tertiary, #8b93a1)', fontSize: '16px', lineHeight: 1, padding: 0,
+                },
+            }, '×')), h('div', { style: { color: 'var(--dsw-alias-label-secondary, #5c6570)', fontSize: '12px' } }, '旧包 dsh-wb-desk 不再更新；库文件不用迁移，卸旧装新即可。'), h('div', {
+                style: {
+                    marginTop: '8px', padding: '6px 8px', borderRadius: '6px', fontSize: '11px',
+                    fontFamily: 'var(--dsw-font-mono, ui-monospace, monospace)', wordBreak: 'break-all',
+                    background: 'var(--dsw-alias-bg-subtle, #f3f4f6)',
+                },
+            }, CMD), h('div', { style: { display: 'flex', gap: '8px', marginTop: '8px' } }, h('button', {
+                onClick: copy,
+                style: {
+                    height: '24px', padding: '0 10px', borderRadius: '6px', cursor: 'pointer',
+                    border: '1px solid var(--dsw-alias-border-l2, #e5e7eb)', background: 'transparent',
+                    color: 'var(--dsw-alias-label-primary, #1f2328)', fontSize: '12px',
+                },
+            }, copied ? '已复制' : '复制命令')));
+        }
         function FileNoticeToasts({ onOpen }) {
             const [items, setItems] = useState([]);
             const seen = useRef({ boot: null, id: -1 });
@@ -3392,6 +3457,7 @@ window.__ModuleLoader__.load({
             ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: 'dsh-wb-desk' }, () => h(LibraryPage, { uiWorkspace })));
             ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({ name: 'sidebar.panellist', id: 'dsh-wb-desk', order: 36, label: () => '资料库' }, PanelIcon));
             ctx.slots.inject('shell.overlay', () => ctx.slots.register({ name: 'shell.overlay', id: 'dsh-wb-desk.notices' }, () => h(FileNoticeToasts, { onOpen: openArtifactNav })));
+            ctx.slots.inject('shell.overlay', () => ctx.slots.register({ name: 'shell.overlay', id: 'dsh-wb-desk.migrate' }, () => h(MigrationNotice)));
             /* 交付文件横向卡片：官方 slot 加上传/分享按钮 */
             ctx.slots.inject('deliverables.file.actions', () => ctx.slots.register({ name: 'deliverables.file.actions', id: 'dsh-wb-desk' }, (props) => h(PresentedFileActions, props)));
             /* 改动文件 review tab 工具位：同一组按钮 */

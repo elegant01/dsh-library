@@ -1,5 +1,7 @@
 # dsh-wb-desk · Library
 
+> ⚠️ **This package has been renamed to `@yxzpro/dsh-library`** and no longer receives updates. Migration: `dsh plugin remove dsh-wb-desk && dsh plugin add @yxzpro/dsh-library`. Your library files do not need to be migrated.
+
 English | [中文](./README.md)
 
 An artifact space for agents: instead of scattering generated files across session workspaces, files are filed automatically, manageable, and reusable. A DSH plugin modeled on the WorkBuddy library.

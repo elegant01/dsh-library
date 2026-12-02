@@ -1,5 +1,8 @@
 # dsh-wb-desk · 资料库
 
+> ⚠️ **本包已改名为 `@yxzpro/dsh-library`**，仓库同步更名为 [elegant01/dsh-library](https://github.com/elegant01/dsh-library)，此包不再更新。
+> 迁移：`dsh plugin remove dsh-wb-desk && dsh plugin add @yxzpro/dsh-library`；库文件无需迁移，卸旧装新即可。
+
 **中文** | [English](./README.en.md)
 
 Agent 原生产物空间：让 Agent 产出的文件不再散落在各会话工作区，而是自动归位、可管理、可继续读取加工。对标 WorkBuddy 资料库的 DSH 插件。

@@ -3,6 +3,14 @@
 本文件记录本插件的重要改动。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.6.1] - 2026-12-02
+
+### 变更
+
+- **迁移提示版**：插件更名为 `@yxzpro/dsh-library`（原 `dsh-wb-desk` 停止更新）。本版只做迁移提醒——
+  打开 DSH 后右下角弹一次「已改名」toast（每天最多一次，可关闭），可一键复制卸旧装新的命令。
+- 库目录 `$DSH_HOME/library/` 与 `.dsh-library/` 元数据布局不变，无需迁移数据。
+
 ## [0.6.0] - 2026-12-01
 
 ### 新增
