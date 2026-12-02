@@ -38,7 +38,7 @@ An artifact space for agents: instead of scattering generated files across sessi
 ## Install
 
 ```
-dsh plugin --profile desktop add @elegant01/dsh-library
+dsh plugin --profile desktop add @yxzpro/dsh-library
 ```
 
 or install straight from GitHub:
@@ -49,7 +49,7 @@ dsh plugin --profile desktop add github:elegant01/dsh-library
 
 Fully quit DSH (including the tray background process) and restart.
 
-> The unscoped `dsh-library` on npm is a different retrieval plugin (PerryLink); this plugin is published as `@elegant01/dsh-library`.
+> The unscoped `dsh-library` on npm is a different retrieval plugin (PerryLink); this plugin is published as `@yxzpro/dsh-library`.
 
 ## Data and privacy
 

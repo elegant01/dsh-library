@@ -7,7 +7,7 @@
 
 ### 变更
 
-- **改名 `dsh-library`**：npm 包改为 `@elegant01/dsh-library`，显示名与仓库统一为 `dsh-library`。
+- **改名 `dsh-library`**：npm 包改为 `@yxzpro/dsh-library`，显示名与仓库统一为 `dsh-library`。
   无 scope 的 `dsh-library` 仍被 PerryLink 的检索插件占用，故走 scope 发布；README 已注明两者无关。
 - **插件 id 与路由改名**：cordis 插件 id `dsh-wb-desk` → `dsh-library`，API 路由 `/dsh-wb-desk/*` → `/dsh-library/*`，
   侧栏 / 产物浮层 / 页签的槽位 id 同步改名。
@@ -15,7 +15,7 @@
 
 ### 迁移
 
-- 旧包 `dsh-wb-desk` 停止更新：先 `dsh plugin remove dsh-wb-desk`，再安装 `@elegant01/dsh-library`（重启 DSH 生效）。
+- 旧包 `dsh-wb-desk` 停止更新：先 `dsh plugin remove dsh-wb-desk`，再安装 `@yxzpro/dsh-library`（重启 DSH 生效）。
 - 库目录 `$DSH_HOME/library/` 与 `.dsh-library/` 元数据布局不变，数据无需迁移。
 
 ## [0.6.0] - 2026-12-01

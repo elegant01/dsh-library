@@ -40,7 +40,7 @@ Agent 原生产物空间：让 Agent 产出的文件不再散落在各会话工�
 从 npm 安装：
 
 ```sh
-dsh plugin --profile desktop add @elegant01/dsh-library
+dsh plugin --profile desktop add @yxzpro/dsh-library
 ```
 
 或直接从 GitHub 安装（跟随 main 分支最新提交）：
@@ -51,7 +51,7 @@ dsh plugin --profile desktop add github:elegant01/dsh-library
 
 完整退出 DSH（含托盘后台进程）后重启生效。
 
-> npm 上无 scope 的 `dsh-library` 是另一个检索插件（PerryLink），本插件发布在 `@elegant01/dsh-library` 下，两者无关。
+> npm 上无 scope 的 `dsh-library` 是另一个检索插件（PerryLink），本插件发布在 `@yxzpro/dsh-library` 下，两者无关。
 
 ## 数据与隐私
 
