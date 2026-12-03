@@ -2,6 +2,9 @@
  * dsh-library host 半 HTTP 路由：/dsh-library/*（同源）。
  *
  * 挂载方式对齐 dsh-doclib 的 webServer.prefix 模式（2026-11-18 已验证其可用）。
+ * 安全对齐宿主 open-in-app 的做法：每条请求先过 ctx.connection.requestRejection
+ * （Host/Origin 栅栏 403 + 浏览器会话认证 401，防 DNS rebinding 与跨站调用），
+ * connection 服务缺失时退回同源校验兜底。
  * 提供资料库面板所需的最小数据面：
  *   GET  /tree              递归目录树（跳过 .dsh-library）
  *   GET  /file?path=rel     读文本文件内容（限文本后缀与大小）
@@ -85,6 +88,11 @@ function safeJoin(relative: string): string {
     throw new Error('非法路径')
   }
   return abs
+}
+
+/** Connection 服务的信任面（本地类型：实现在浏览器侧的 client-connection 包，不引入即可编译）。 */
+interface ConnectionTrust {
+  requestRejection(request: { readonly headers: import('node:http').IncomingMessage['headers'] }): 401 | 403 | undefined
 }
 
 interface TreeEntry {
@@ -218,6 +226,33 @@ async function resolveUploadTarget(rawPath: string | undefined, abs: boolean): P
 
 /** 注册 /dsh-library/* 路由（webServer 存在时）。 */
 export function registerRoutes(ctx: WebContext): void {
+  // 逐请求取 Connection 服务：activation 晚于注册也能拿到，缺失则回退同源校验。
+  const connectionOf = (): ConnectionTrust | undefined => {
+    try {
+      const connection = Reflect.get(ctx, 'connection') as ConnectionTrust | undefined
+      return typeof connection?.requestRejection === 'function' ? connection : undefined
+    } catch {
+      return undefined
+    }
+  }
+  // 403/401 来自宿主 Connection：Host/Origin 栅栏挡 DNS rebinding 与跨站，浏览器会话挡未登录调用。
+  const rejected = (req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse): boolean => {
+    const connection = connectionOf()
+    if (connection) {
+      const rejection = connection.requestRejection(req)
+      if (rejection !== undefined) {
+        res.statusCode = rejection
+        res.end()
+        return true
+      }
+      return false
+    }
+    if (!sameOrigin(req)) {
+      sendJson(res, 403, { error: '跨站请求已拒绝' })
+      return true
+    }
+    return false
+  }
   ctx.effect(
     () =>
       ctx.webServer.register({
@@ -225,8 +260,7 @@ export function registerRoutes(ctx: WebContext): void {
         path: '/dsh-library',
         handler: async (req, res) => {
           try {
-            if (!sameOrigin(req)) {
-              sendJson(res, 403, { error: '跨站请求已拒绝' })
+            if (rejected(req, res)) {
               return
             }
             const url = new URL(req.url || '/', 'http://x')

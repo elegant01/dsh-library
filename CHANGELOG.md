@@ -3,6 +3,16 @@
 本文件记录本插件的重要改动。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.8.1] - 2026-12-03
+
+### 修复
+
+- **HTTP 路由接入 DSH 权限校验**：此前 `/dsh-library/*` 只有同源校验，浏览器里打开的任意网页
+  都能直接调用本机路由（读文件、改待确认队列、改云同步配置）。现对齐宿主 open-in-app 的做法：
+  每条请求先过 `ctx.connection.requestRejection`——Host/Origin 栅栏挡 DNS rebinding 与跨站
+  （403），浏览器会话认证挡未登录调用（401）；资料库面板与 GUI 同源、自带会话 cookie，不受影响。
+  Connection 服务缺失的组合退回原同源校验兜底。
+
 ## [0.8.0] - 2026-12-03
 
 ### 新增
