@@ -3,4 +3,4 @@
 # client：资料库侧边栏入口（src/client/index.ts）
 - insert:
     - id: dsh-library
-      name: dsh-library
+      name: '@yxzpro/dsh-library'

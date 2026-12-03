@@ -3,6 +3,13 @@
 本文件记录本插件的重要改动。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.7.1] - 2026-12-03
+
+### 修复
+
+- **改用 scope 包名后插件无法加载**：bundle patch 的 `name` 仍是 `dsh-library`，宿主按该名找不到已安装的
+  `@yxzpro/dsh-library`，启动时整条插件被跳过（侧栏「资料库」不出现）。`name` 改为 `'@yxzpro/dsh-library'`。
+
 ## [0.7.0] - 2026-12-01
 
 ### 变更
