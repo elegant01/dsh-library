@@ -184,6 +184,8 @@ interface WebContext {
     register(options: { kind: string; path: string; handler: (req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse) => Promise<void> | void }): unknown
   }
   effect(fn: () => unknown, label: string): unknown
+  /** cordis 的依赖注入：声明 connection 后才能在插件作用域读到该服务。 */
+  inject?(deps: readonly string[], fn: (connCtx: any) => void): unknown
 }
 
 /** 绝对路径是否为「会话日志里出现过的产物」（/read-abs、上传、分享共用的白名单）。 */
@@ -226,18 +228,16 @@ async function resolveUploadTarget(rawPath: string | undefined, abs: boolean): P
 
 /** 注册 /dsh-library/* 路由（webServer 存在时）。 */
 export function registerRoutes(ctx: WebContext): void {
-  // 逐请求取 Connection 服务：activation 晚于注册也能拿到，缺失则回退同源校验。
-  const connectionOf = (): ConnectionTrust | undefined => {
-    try {
-      const connection = Reflect.get(ctx, 'connection') as ConnectionTrust | undefined
-      return typeof connection?.requestRejection === 'function' ? connection : undefined
-    } catch {
-      return undefined
-    }
+  // Connection 服务须显式声明注入才能在插件作用域读到；就绪前 undefined，走同源兜底。
+  let connection: ConnectionTrust | undefined
+  if (typeof ctx.inject === 'function') {
+    ctx.inject(['connection'], (connCtx) => {
+      const found = Reflect.get(connCtx, 'connection') as ConnectionTrust | undefined
+      if (typeof found?.requestRejection === 'function') connection = found
+    })
   }
   // 403/401 来自宿主 Connection：Host/Origin 栅栏挡 DNS rebinding 与跨站，浏览器会话挡未登录调用。
   const rejected = (req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse): boolean => {
-    const connection = connectionOf()
     if (connection) {
       const rejection = connection.requestRejection(req)
       if (rejection !== undefined) {
