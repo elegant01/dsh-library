@@ -39,58 +39,79 @@
       try { localStorage.setItem(key, JSON.stringify([...set])) } catch { /* 隐私模式就算了 */ }
     }
 
-    /* ── 图标：线性 SVG（对齐 WorkBuddy 的图标语言，不用 emoji）── */
-    function svg(paths, size = 16, filled = false) {
+    /* ── 图标：WorkBuddy 安装包内置 lucide 图标，path/几何原样提取自
+       E:/WorkBuddy/resources/app.asar(.unpacked) 的 per-icon chunk（24×24，stroke 2）── */
+    const WB_ICON_NODES = {
+      folder: [['path', { d: 'M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z' }]],
+      doc: [['path', { d: 'M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z' }], ['path', { d: 'M14 2v5a1 1 0 0 0 1 1h5' }], ['path', { d: 'M10 9H8' }], ['path', { d: 'M16 13H8' }], ['path', { d: 'M16 17H8' }]],
+      sheet: [['path', { d: 'M9 3H5a2 2 0 0 0-2 2v4m6-6h10a2 2 0 0 1 2 2v4M9 3v18m0 0h10a2 2 0 0 0 2-2V9M9 21H5a2 2 0 0 1-2-2V9m0 0h18' }]],
+      web: [['circle', { cx: '12', cy: '12', r: '10' }], ['path', { d: 'M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20' }], ['path', { d: 'M2 12h20' }]],
+      file: [['path', { d: 'M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z' }], ['path', { d: 'M14 2v5a1 1 0 0 0 1 1h5' }]],
+      search: [['path', { d: 'm21 21-4.34-4.34' }], ['circle', { cx: '11', cy: '11', r: '8' }]],
+      plus: [['path', { d: 'M5 12h14' }], ['path', { d: 'M12 5v14' }]],
+      refresh: [['path', { d: 'M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8' }], ['path', { d: 'M21 3v5h-5' }]],
+      chevron: [['path', { d: 'm9 18 6-6-6-6' }]],
+      more: [['circle', { cx: '12', cy: '12', r: '1' }], ['circle', { cx: '19', cy: '12', r: '1' }], ['circle', { cx: '5', cy: '12', r: '1' }]],
+      star: [['path', { d: 'M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z' }]],
+      pin: [['path', { d: 'M12 17v5' }], ['path', { d: 'M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z' }]],
+      back: [['path', { d: 'm12 19-7-7 7-7' }], ['path', { d: 'M19 12H5' }]],
+      check: [['path', { d: 'M20 6 9 17l-5-5' }]],
+      x: [['path', { d: 'M18 6 6 18' }], ['path', { d: 'm6 6 12 12' }]],
+      robot: [['path', { d: 'M12 8V4H8' }], ['rect', { width: '16', height: '12', x: '4', y: '8', rx: '2' }], ['path', { d: 'M2 14h2' }], ['path', { d: 'M20 14h2' }], ['path', { d: 'M15 13v2' }], ['path', { d: 'M9 13v2' }]],
+      clock: [['path', { d: 'M12 6v6l4 2' }], ['circle', { cx: '12', cy: '12', r: '10' }]],
+      inbox: [['polyline', { points: '22 12 16 12 14 15 10 15 8 12 2 12' }], ['path', { d: 'M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z' }]],
+      list: [['path', { d: 'M3 5h.01' }], ['path', { d: 'M3 12h.01' }], ['path', { d: 'M3 19h.01' }], ['path', { d: 'M8 5h13' }], ['path', { d: 'M8 12h13' }], ['path', { d: 'M8 19h13' }]],
+      cloud: [['path', { d: 'M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z' }]],
+      upload: [['path', { d: 'M12 13v8' }], ['path', { d: 'M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242' }], ['path', { d: 'm8 17 4-4 4 4' }]],
+      task: [['path', { d: 'M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z' }], ['path', { d: 'M12 8v6' }], ['path', { d: 'M9 11h6' }]],
+      share: [['path', { d: 'M12 2v13' }], ['path', { d: 'm16 6-4-4-4 4' }], ['path', { d: 'M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8' }]],
+      copy: [['rect', { width: '14', height: '14', x: '8', y: '8', rx: '2', ry: '2' }], ['path', { d: 'M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2' }]],
+      trash: [['path', { d: 'M10 11v6' }], ['path', { d: 'M14 11v6' }], ['path', { d: 'M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6' }], ['path', { d: 'M3 6h18' }], ['path', { d: 'M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2' }]],
+      restore: [['path', { d: 'M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8' }], ['path', { d: 'M3 3v5h5' }]],
+      'panel-left': [['rect', { width: '18', height: '18', x: '3', y: '3', rx: '2' }], ['path', { d: 'M9 3v18' }]],
+    }
+
+    function svg(name, size = 16, filled = false) {
       return h('svg', {
         width: size || 16, height: size || 16, viewBox: '0 0 24 24',
         fill: filled ? 'currentColor' : 'none',
         stroke: filled ? 'none' : 'currentColor',
-        'stroke-width': 1.7, 'stroke-linecap': 'round', 'stroke-linejoin': 'round',
+        'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round',
         'aria-hidden': true, style: { flexShrink: 0, display: 'block' },
-      }, paths.map((d, i) => h('path', { key: i, d })))
+      }, WB_ICON_NODES[name].map(([tag, attrs], i) => h(tag, { key: i, ...attrs })))
     }
-    /* 交付文件卡片按钮用的图标 path（与 Icon.upload/share 共用） */
-    const UPLOAD_PATHS = ['M7 18a4.5 4.5 0 1 1 .7-8.96A6 6 0 0 1 19 11.5 3.75 3.75 0 0 1 18.5 19H7z', 'M12 16.5V9.5', 'M9 12.5l3-3 3 3']
-    const SHARE_PATHS = ['M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7', 'M12 15.5V4', 'M8 8l4-4 4 4']
+    /* 交付文件卡片按钮用（svgMarkup 渲染） */
+    const UPLOAD_PATHS = WB_ICON_NODES.upload
+    const SHARE_PATHS = WB_ICON_NODES.share
 
     const Icon = {
-      folder: (s) => svg(['M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z'], s),
-      doc: (s) => svg(['M6 3h8l4 4v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z', 'M14 3v5h5', 'M9 12h6M9 16h6'], s),
-      sheet: (s) => svg(['M4 4h16v16H4z', 'M4 9h16M4 14h16M9.5 4v16'], s),
-      web: (s) => svg(['M8 6l-5 6 5 6', 'M16 6l5 6-5 6', 'M13.5 4l-3 16'], s),
-      file: (s) => svg(['M6 3h8l4 4v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z', 'M14 3v5h5'], s),
-      search: (s) => svg(['M11 5a6 6 0 1 0 0 12 6 6 0 0 0 0-12z', 'M20 20l-4.3-4.3'], s),
-      plus: (s) => svg(['M12 5v14', 'M5 12h14'], s),
-      refresh: (s) => svg(['M20 11a8 8 0 1 0-2.3 6.3', 'M20 5v6h-6'], s),
-      chevron: (s) => svg(['M9 5l7 7-7 7'], s),
-      more: (s) => h('svg', {
-        width: s || 16, height: s || 16, viewBox: '0 0 24 24', fill: 'currentColor', 'aria-hidden': true,
-        style: { flexShrink: 0, display: 'block' },
-      }, [5.5, 12, 18.5].map((cx, i) => h('circle', { key: i, cx, cy: 12, r: 1.6 }))),
-      star: (s, on = false) => svg(['M12 3.6l2.7 5.6 6.1.8-4.5 4.2 1.1 6-5.4-3-5.4 3 1.1-6L3.2 9.4l6.1-.8z'], s, on),
-      pin: (s) => svg(['M9 4h6l1 6 3 3v2H5v-2l3-3z', 'M12 15v6'], s),
-      back: (s) => svg(['M19 12H5', 'M11 6l-6 6 6 6'], s),
-      check: (s) => svg(['M4.5 12.5l5 5L20 6.5'], s),
-      x: (s) => svg(['M6 6l12 12', 'M18 6L6 18'], s),
-      robot: (s) => svg(['M5 10h14v9H5z', 'M12 10V5', 'M12 3a2 2 0 1 0 0 .01', 'M9 14h.01M15 14h.01'], s),
-      clock: (s) => svg(['M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z', 'M12 7v5l3.5 2'], s),
-      inbox: (s) => svg(['M4 13l2.7-8h10.6L20 13v6H4z', 'M4 13h5l1.5 2h3L15 13h5'], s),
-      list: (s) => svg(['M8 6h13M8 12h13M8 18h13', 'M3.5 6h.01M3.5 12h.01M3.5 18h.01'], s),
-      cloud: (s) => svg(['M7 18a4.5 4.5 0 1 1 .7-8.96A6 6 0 0 1 19 11.5 3.75 3.75 0 0 1 18.5 19H7z'], s),
-      upload: (s) => svg(UPLOAD_PATHS, s),
-      task: (s) => svg(['M21 11.5a8.5 8.5 0 0 1-8.5 8.5H8l-4 2v-4.2A8.5 8.5 0 1 1 21 11.5z', 'M12 8v7', 'M8.5 11.5h7'], s),
-      share: (s) => svg(SHARE_PATHS, s),
-      copy: (s) => svg(['M9 9h10v11H9z', 'M5 15.5V4h10'], s),
-      trash: (s) => svg(['M4 7h16', 'M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2', 'M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12'], s),
-      restore: (s) => svg(['M4 12a8 8 0 1 0 2.3-5.7', 'M4 5v5h5'], s),
-      /* 宿主侧栏折叠按钮同款：panel-left-outline（16×16，stroke 1） */
-      panelLeft: (s) => h('svg', {
-        width: s || 16, height: s || 16, viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor',
-        'stroke-width': 1, 'aria-hidden': true, style: { flexShrink: 0, display: 'block' },
-      }, [
-        h('path', { key: 0, d: 'M13.5 1.5H2.5C1.94772 1.5 1.5 1.94772 1.5 2.5V13.5C1.5 14.0523 1.94772 14.5 2.5 14.5H13.5C14.0523 14.5 14.5 14.0523 14.5 13.5V2.5C14.5 1.94772 14.0523 1.5 13.5 1.5Z' }),
-        h('path', { key: 1, d: 'M5.5 1.5V14.5' }),
-      ]),
+      folder: (s) => svg('folder', s),
+      doc: (s) => svg('doc', s),
+      sheet: (s) => svg('sheet', s),
+      web: (s) => svg('web', s),
+      file: (s) => svg('file', s),
+      search: (s) => svg('search', s),
+      plus: (s) => svg('plus', s),
+      refresh: (s) => svg('refresh', s),
+      chevron: (s) => svg('chevron', s),
+      more: (s) => svg('more', s),
+      star: (s, on = false) => svg('star', s, on),
+      pin: (s) => svg('pin', s),
+      back: (s) => svg('back', s),
+      check: (s) => svg('check', s),
+      x: (s) => svg('x', s),
+      robot: (s) => svg('robot', s),
+      clock: (s) => svg('clock', s),
+      inbox: (s) => svg('inbox', s),
+      list: (s) => svg('list', s),
+      cloud: (s) => svg('cloud', s),
+      upload: (s) => svg('upload', s),
+      task: (s) => svg('task', s),
+      share: (s) => svg('share', s),
+      copy: (s) => svg('copy', s),
+      trash: (s) => svg('trash', s),
+      restore: (s) => svg('restore', s),
+      panelLeft: (s) => svg('panel-left', s),
     }
 
     /* ── 文件类型图标：从 WorkBuddy 资料库 UI 的原生图标集原样提取（16×16 SVG）── */
@@ -3493,9 +3514,9 @@
     /* 「已编辑 N 个文件」卡片没有官方 slot：DOM 注入。行的 aria-describedby 指向同一 li 里
        藏着 resolveWorkspacePath 绝对路径的隐藏 span；按钮只 append 到行尾，不动宿主已有子节点，
        React 重渲整行（展开/收起）后由 MutationObserver 重新注入。 */
-    const svgMarkup = (paths, size) =>
-      '<svg width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;display:block">' +
-      paths.map(d => '<path d="' + d + '"/>').join('') + '</svg>'
+    const svgMarkup = (nodes, size) =>
+      '<svg width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;display:block">' +
+      nodes.map(([tag, attrs]) => '<' + tag + ' ' + Object.entries(attrs).map(([k, v]) => k + '="' + v + '"').join(' ') + '/>').join('') + '</svg>'
     const startChangedFilesInjector = () => {
       const w = window as any
       if (w.__wbCfInjector) return

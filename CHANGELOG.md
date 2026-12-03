@@ -3,6 +3,16 @@
 本文件记录本插件的重要改动。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.8.0] - 2026-12-03
+
+### 新增
+
+- **界面图标全量换用 WorkBuddy 内置 lucide 图标**：资料库 27 个 UI 图标（文件夹、文档、搜索、
+  上传、删除等）不再使用手绘近似 path，改为逐字提取 WorkBuddy 安装包内置的 lucide 图标
+  （24×24、stroke 2、圆角端点），观感与 WorkBuddy 原生一致；收藏点亮态为实心渲染；侧栏折叠
+  按钮一并换为 lucide `panel-left`。交付文件卡片的「上传到资料库云端 / 分享」按钮同步换用
+  同款图标。文件类型小图标本就取自 WorkBuddy 资料库原生图标集，保持不变。
+
 ## [0.7.2] - 2026-12-03
 
 ### 修复
