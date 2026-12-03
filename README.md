@@ -58,6 +58,7 @@ dsh plugin --profile desktop add github:elegant01/dsh-library
 - 文件直存 `$DSH_HOME/library/`（`DSH_LIBRARY_ROOT` 可覆盖，旧名 `DSH_WB_DESK_ROOT` 继续兼容），库外任何程序都能直接打开
 - 待确认队列、pin 快照、产物索引都在 `library/.dsh-library/` 隐藏目录，不参与云同步
 - 云同步只上传「我的资料」中的文件；`inbox/` 与会话产物默认不上云
+- 面板数据走的本机 `/dsh-library/*` 路由接入了宿主的 DSH 权限校验（Host/Origin 栅栏 + 浏览器会话认证），跨站或未认证的调用一律 401/403 拒绝
 - 不做任何遥测上报
 
 ## 明确的边界

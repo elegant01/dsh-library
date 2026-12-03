@@ -56,6 +56,7 @@ Fully quit DSH (including the tray background process) and restart.
 - Files live under `$DSH_HOME/library/` (override with `DSH_LIBRARY_ROOT`, the old `DSH_WB_DESK_ROOT` still works) and can be opened by any program
 - Pending queue, pin snapshots and artifact index are stored in `library/.dsh-library/` and excluded from cloud sync
 - Cloud sync only uploads files in "My files"; `inbox/` and session artifacts are not uploaded
+- The panel's local `/dsh-library/*` routes are gated by the host's DSH request validation (Host/Origin fence + browser session auth); cross-site or unauthenticated calls are rejected with 401/403
 - No telemetry
 
 ## Non-goals
