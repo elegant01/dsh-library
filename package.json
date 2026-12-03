@@ -1,7 +1,7 @@
 {
   "name": "@yxzpro/dsh-library",
   "displayName": "dsh-library",
-  "version": "0.7.1",
+  "version": "0.7.2",
   "description": "Agent 原生产物空间：分级写入（新建自动归位 / 修改待确认）+ 固定修订引用。对标 WorkBuddy 资料库的 DSH 插件。",
   "author": "elegant01",
   "type": "module",

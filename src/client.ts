@@ -11,7 +11,7 @@
  * 数据来自同源 /dsh-library/*（host 半 src/routes.ts 注册的路由）。
  */
 (window as any).__ModuleLoader__.load({
-  id: 'dsh-library',
+  id: '@yxzpro/dsh-library',
   factory: (require: (id: string) => any) => {
     const React = require('react')
     const h = React.createElement

@@ -3,6 +3,13 @@
 本文件记录本插件的重要改动。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.7.2] - 2026-12-03
+
+### 修复
+
+- **客户端模块 id 仍为旧名**：`client.js` 的 `__ModuleLoader__.load({ id })` 还写着 `dsh-library`，而宿主用包名
+  `@yxzpro/dsh-library` 认模块，脚本加载后不回填启动图，侧栏「资料库」依旧不出现。id 改为 `'@yxzpro/dsh-library'`。
+
 ## [0.7.1] - 2026-12-03
 
 ### 修复
