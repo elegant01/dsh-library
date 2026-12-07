@@ -14,7 +14,7 @@
  */
 import { join, resolve, sep, extname, basename, dirname, relative } from 'node:path'
 import { readdir, readFile, rename, writeFile, mkdir, stat, copyFile, rm } from 'node:fs/promises'
-import { existsSync, statSync } from 'node:fs'
+import { existsSync, statSync, readFileSync } from 'node:fs'
 import { LIBRARY_ROOT, PENDING_DIR, TRASH_DIR } from './store.js'
 import { listPending, resolvePending } from './pending.js'
 import { listActivePins, releasePin } from './pins.js'
@@ -29,6 +29,16 @@ import { loadConfig, saveConfig } from './config.js'
 import { runMaintenance } from './maintenance.js'
 import { listFileNotices } from './notices.js'
 import { parseXlsx } from './sheet.js'
+
+/** 插件版本号：读包内 package.json，避免客户端另抄一份。 */
+const PLUGIN_VERSION = (() => {
+  try {
+    const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version?: string }
+    return typeof pkg.version === 'string' ? pkg.version : ''
+  } catch {
+    return ''
+  }
+})()
 
 /** 页面内可预览的文本后缀；其余一律提示不支持预览（防二进制塞爆响应）。 */
 const TEXT_EXT = new Set([
@@ -268,6 +278,11 @@ export function registerRoutes(ctx: WebContext): void {
 
             if (route === '/root' && req.method === 'GET') {
               sendJson(res, 200, { root: LIBRARY_ROOT })
+              return
+            }
+
+            if (route === '/version' && req.method === 'GET') {
+              sendJson(res, 200, { version: PLUGIN_VERSION })
               return
             }
 

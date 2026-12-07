@@ -18,6 +18,7 @@
     const { useState, useEffect, useCallback, useRef, useMemo } = React
 
     const API = '/dsh-library'
+    const REPO_URL = 'https://github.com/elegant01/dsh-library'
 
     async function api(path, options = {}) {
       const res = await fetch(API + path, options)
@@ -69,6 +70,7 @@
       trash: [['path', { d: 'M10 11v6' }], ['path', { d: 'M14 11v6' }], ['path', { d: 'M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6' }], ['path', { d: 'M3 6h18' }], ['path', { d: 'M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2' }]],
       restore: [['path', { d: 'M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8' }], ['path', { d: 'M3 3v5h5' }]],
       'panel-left': [['rect', { width: '18', height: '18', x: '3', y: '3', rx: '2' }], ['path', { d: 'M9 3v18' }]],
+      github: [['path', { d: 'M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4' }], ['path', { d: 'M9 18c-4.51 2-5-2-7-2' }]],
     }
 
     function svg(name, size = 16, filled = false) {
@@ -112,6 +114,7 @@
       trash: (s) => svg('trash', s),
       restore: (s) => svg('restore', s),
       panelLeft: (s) => svg('panel-left', s),
+      github: (s) => svg('github', s),
     }
 
     /* ── 文件类型图标：从 WorkBuddy 资料库 UI 的原生图标集原样提取（16×16 SVG）── */
@@ -564,6 +567,7 @@
       const [cloudBusy, setCloudBusy] = useState(false)
       const [sideRefreshBusy, setSideRefreshBusy] = useState(false)
       const sideRefreshLock = useRef(false)
+      const [pluginVersion, setPluginVersion] = useState('')
       /* 云同步状态灯：configured + 最近一次同步结果（host 内存态） */
       const [cloudStat, setCloudStat] = useState({ configured: false, autoPush: false, status: { state: 'idle', at: 0, pushed: 0, pulled: 0, errors: 0 } })
       /* 自动化：归位规则 + pin 保留天数 */
@@ -631,6 +635,10 @@
         loadTrash()
       }, [loadArtifacts, loadTrash])
       useEffect(() => { refresh() }, [refresh])
+      /* 插件版本号由 host 读 package.json 提供，避免客户端写死 */
+      useEffect(() => {
+        api('/version').then(b => setPluginVersion(b.version || '')).catch(() => {})
+      }, [])
       /* 状态灯：面板挂载期间每 10 秒拉一次最近同步结果（自动化同步发生在后台） */
       const pullCloudStat = useCallback(() => {
         api('/cloud/status').then(b => setCloudStat(b)).catch(() => {})
@@ -2201,7 +2209,18 @@
       return h('div', { className: 'wb-panel' },
         /* 左侧菜单 */
         h('div', { className: 'wb-sidemenu' + (sideCollapsed ? ' collapsed' : '') },
-          h('div', { className: 'wb-side-title' }, '资料库'),
+          h('div', { className: 'wb-side-head' },
+            h('div', { className: 'wb-side-title' }, '资料库'),
+            h('div', { className: 'wb-side-meta' },
+              pluginVersion && h('span', { className: 'wb-ver', title: '当前插件版本 v' + pluginVersion }, 'v' + pluginVersion),
+              h('a', {
+                className: 'wb-github',
+                href: REPO_URL,
+                target: '_blank',
+                rel: 'noreferrer noopener',
+                title: '在 GitHub 查看 dsh-library，顺手点个 Star ⭐',
+                'aria-label': 'GitHub 仓库',
+              }, Icon.github(13), h('span', { className: 'wb-star' }, Icon.star(12))))),
           h('div', { className: 'wb-new-wrap' },
             h('div', {
               className: 'wb-nav-item' + (newMenuAt === 'top' ? ' active' : ''),
@@ -2530,7 +2549,19 @@
         padding: 0; border: none; border-radius: var(--dsw-radius-sm, 6px); background: transparent;
         color: var(--dsw-alias-label-secondary, var(--wb-fg2)); cursor: pointer; transition: background .12s, color .12s; }
       .wb-side-toggle:hover { background: var(--wb-hover); color: var(--dsw-alias-label-primary, var(--wb-fg)); }
-      .wb-side-title { font-size: calc(var(--wb-fs) + 2px); font-weight: 600; padding: 2px 10px 12px; }
+      .wb-side-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 10px 12px; }
+      .wb-side-title { font-size: calc(var(--wb-fs) + 2px); font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+      .wb-side-meta { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+      .wb-ver { font-size: var(--wb-fs-4); color: var(--wb-dim); letter-spacing: .2px; font-variant-numeric: tabular-nums; }
+      .wb-github { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 7px;
+        border: 1px solid var(--wb-line-strong); border-radius: 999px; color: var(--wb-fg2); background: transparent;
+        font-size: var(--wb-fs-4); font-weight: 500; text-decoration: none; white-space: nowrap;
+        transition: color .12s, border-color .12s, background .12s; }
+      .wb-github:hover { color: var(--wb-accent); border-color: var(--wb-accent); background: rgba(51,112,255,.06); }
+      .wb-star { display: inline-flex; color: var(--wb-fg2); transition: color .12s; }
+      /* 悬停点亮金色实心星 */
+      .wb-github:hover .wb-star { color: #e8a600; }
+      .wb-github:hover .wb-star svg { fill: currentColor; }
       .wb-new-wrap { position: relative; }
       .wb-menu.wb-menu-newside { position: absolute; top: calc(100% + 4px); left: 0; right: 0; }
       .wb-nav-item { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 8px;

@@ -290,6 +290,7 @@
     const reply = (obj) => wait ? new Promise(r => setTimeout(() => r(mockJson(obj)), wait)) : mockJson(obj)
 
     if (path === '/root') return mockJson({ root: state.root })
+    if (path === '/version') return mockJson({ version: '0.8.2' })
     if (path === '/notices') {
       const since = Number(params.get('since')) || 0
       return mockJson({ boot: mockBoot, lastId: mockSeq, items: mockNotices.filter(n => n.id > since) })
