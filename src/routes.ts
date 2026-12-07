@@ -18,7 +18,7 @@ import { existsSync, statSync, readFileSync } from 'node:fs'
 import { LIBRARY_ROOT, PENDING_DIR, TRASH_DIR } from './store.js'
 import { listPending, resolvePending } from './pending.js'
 import { listActivePins, releasePin } from './pins.js'
-import { readArtifacts } from './artifacts.js'
+import { appendArtifact, readArtifacts } from './artifacts.js'
 import { resolveSessionMeta } from './sessionmeta.js'
 import { getDerivedArtifacts } from './artifactindex.js'
 import {
@@ -433,6 +433,22 @@ export function registerRoutes(ctx: WebContext): void {
                 derived.push({ ...e, kind: 'session-file' as const, size: st.size, mtime: st.mtimeMs, abs: e.sourcePath })
               }
               sendJson(res, 200, { items: [...enriched, ...derived], scanning })
+              return
+            }
+
+            if (route === '/adopt' && req.method === 'POST') {
+              // 会话产物收进资料库：复制进库根（同名加序号），并记入台账供「本地产物」按会话展示
+              const body = JSON.parse(await readBody(req)) as { path?: string; sessionId?: string }
+              if (typeof body.path !== 'string' || body.path.trim() === '') throw new Error('参数错误')
+              const rel = await resolveUploadTarget(body.path, true)
+              await appendArtifact({
+                sessionId: typeof body.sessionId === 'string' && body.sessionId ? body.sessionId : '未知会话',
+                tool: 'adopt',
+                libPath: rel,
+                sourcePath: body.path,
+                kind: 'relocated',
+              })
+              sendJson(res, 200, { ok: true, path: rel })
               return
             }
 

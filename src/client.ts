@@ -3057,12 +3057,42 @@
         background: transparent; }
       .wb-stab--view .wb-stab-head { padding: 0 2px 12px; }
       .wb-stab--view .wb-stab-list { padding: 0 2px 12px; }
+      /* 工具栏：搜索 + 类型筛选 + 全选（顶部视图页与右侧栏页签共用） */
+      .wb-stab-tools { display: flex; align-items: center; gap: 6px; padding: 0 10px 8px 12px; flex-shrink: 0; }
+      .wb-stab--view .wb-stab-tools { padding: 0 2px 12px; }
+      .wb-stab-search { display: flex; align-items: center; gap: 6px; height: 30px; min-width: 0; flex: 1;
+        border: 1px solid var(--wb-line-strong); border-radius: 8px; padding: 0 8px; color: var(--wb-dim);
+        transition: border-color .15s; }
+      .wb-stab-search:focus-within { border-color: var(--wb-accent); color: var(--wb-fg2); }
+      .wb-stab-search input { flex: 1; min-width: 0; border: none; outline: none; background: none;
+        color: var(--wb-fg); font-size: var(--wb-fs-3); }
+      .wb-stab-search input::placeholder { color: var(--wb-dim); }
+      .wb-stab-tools .wb-filter-btn { height: 30px; padding: 0 8px; font-size: var(--wb-fs-3); }
+      .wb-stab-selectall { flex: none; font-size: var(--wb-fs-3); color: var(--wb-dim); cursor: pointer;
+        padding: 4px 6px; border-radius: 5px; user-select: none; white-space: nowrap; }
+      .wb-stab-selectall:hover { color: var(--wb-fg); background: var(--wb-hover); }
+      /* 多选操作条 */
+      .wb-stab-selbar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; flex-shrink: 0;
+        margin: 0 10px 8px; padding: 7px 10px; border-radius: 8px;
+        background: var(--wb-bg-sub); border: 1px solid var(--wb-line); }
+      .wb-stab--view .wb-stab-selbar { margin: 0 2px 12px; }
+      .wb-stab-selbar .wb-stab-selcount { font-size: var(--wb-fs-3); color: var(--wb-fg2); margin-right: auto; }
+      .wb-stab-check { flex: none; display: inline-flex; align-items: center; width: 16px; }
+      .wb-stab-row .wb-checkbox { opacity: 0; }
+      .wb-stab-row:hover .wb-checkbox, .wb-stab-row:focus-within .wb-checkbox,
+      .wb-stab-row .wb-checkbox.on { opacity: 1; }
+      .wb-stab-row.is-selected { background: var(--dsw-alias-card-fill-hover, var(--wb-hover)); }
+      /* 「会话产物」视图页只浏览产物，不承接对话：隐藏宿主的底部输入区
+         （输入框与视图是并列渲染的，宿主不随 conversation.view 切换收起） */
+      [data-conversation-scroll]:has(.wb-stab--view) > [data-composer-seat] { display: none; }
     `
 
     /* ── 会话产物气泡：右下角悬浮，几秒后自动消失（形态对齐 memory-watchdog 的 toast）── */
     const NOTICE_POLL_MS = 1500
     const NOTICE_TTL_MS = 8000
     const NOTICE_MAX = 4
+    /* 退场动画时长：先标记 leaving 播放淡出下移，再从列表移除 */
+    const NOTICE_EXIT_MS = 200
     const NOTICE_STYLE_ID = 'dsh-library-notice-style'
 
     function ensureNoticeStyle() {
@@ -3070,7 +3100,8 @@
       const style = document.createElement('style')
       style.id = NOTICE_STYLE_ID
       style.textContent =
-        '@keyframes dsh-wb-notice-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}' +
+        '@keyframes dsh-wb-notice-in{from{opacity:0;transform:translateY(14px) scale(.97)}to{opacity:1;transform:none}}' +
+        '@keyframes dsh-wb-notice-out{from{opacity:1;transform:none}to{opacity:0;transform:translateY(14px) scale(.97)}}' +
         '.wb-notice-card{pointer-events:auto;cursor:pointer;outline:none;position:relative;box-shadow:0 4px 16px rgba(0,0,0,0.16);' +
         'transition:box-shadow .15s ease,transform .15s ease}' +
         '.wb-notice-card:hover{box-shadow:0 6px 22px rgba(0,0,0,0.22);transform:translateY(-1px)}' +
@@ -3216,6 +3247,11 @@
       const { items, phase, error, scanning, reload } = useSessionArtifacts(sessionId)
       const [note, setNote] = useState('')
       const noteTimer = useRef(null)
+      const [query, setQuery] = useState('')
+      const [typeFilter, setTypeFilter] = useState('all')
+      const [filterOpen, setFilterOpen] = useState(false)
+      const [selected, setSelected] = useState(new Set())
+      const [busy, setBusy] = useState(false)
 
       const say = (text) => {
         setNote(text)
@@ -3223,6 +3259,35 @@
         noteTimer.current = setTimeout(() => setNote(''), 3200)
       }
       useEffect(() => () => { if (noteTimer.current) clearTimeout(noteTimer.current) }, [])
+
+      const pathKeyOf = (a) => a.sourcePath || a.abs || a.libPath || ''
+      const nameOf = (a) => String(a.abs || a.sourcePath || a.libPath || '').split(/[\\/]/).pop() || '未命名文件'
+      const filtered = items.filter(a => {
+        const q = query.trim().toLowerCase()
+        if (q && !nameOf(a).toLowerCase().includes(q)) return false
+        if (typeFilter !== 'all' && typeOf(nameOf(a)) !== typeFilter) return false
+        return true
+      })
+      const allSelected = filtered.length > 0 && filtered.every(a => selected.has(pathKeyOf(a)))
+
+      /* 刷新后清掉已不在列表里的勾选（补扫会增删条目） */
+      useEffect(() => {
+        setSelected(prev => {
+          if (!prev.size) return prev
+          const alive = new Set(items.map(pathKeyOf))
+          const next = new Set()
+          let changed = false
+          prev.forEach(k => { if (alive.has(k)) next.add(k); else changed = true })
+          return changed ? next : prev
+        })
+      }, [items])
+
+      const toggleSel = (key) => setSelected(prev => {
+        const next = new Set(prev)
+        next.has(key) ? next.delete(key) : next.add(key)
+        return next
+      })
+      const toggleAll = () => setSelected(allSelected ? new Set() : new Set(filtered.map(pathKeyOf)))
 
       const openFile = (a) => {
         const abs = a && (a.abs || a.sourcePath || a.libPath)
@@ -3234,15 +3299,86 @@
         }
       }
 
+      /* 批量动作：收进资料库（/adopt，库外产物复制进库根）/ 上传云端 / 分享链接。
+         上传与分享的目标：有源文件用源文件，已在库内的用库内相对路径。 */
+      const runBatch = async (kind) => {
+        if (busy) return
+        const rowsSel = filtered.filter(a => selected.has(pathKeyOf(a)))
+        if (!rowsSel.length) { say('先在列表里勾选文件'); return }
+        setBusy(true)
+        let ok = 0
+        let fail = 0
+        let skip = 0
+        let firstErr = ''
+        const urls = []
+        try {
+          for (let i = 0; i < rowsSel.length; i++) {
+            const a = rowsSel[i]
+            const progress = (i + 1) + '/' + rowsSel.length
+            if (kind === 'adopt') {
+              if (a.libPath) { skip++; continue }
+              const src = a.sourcePath || a.abs
+              if (!src) { fail++; continue }
+              say('正在收进资料库 ' + progress + '…')
+              try {
+                await post('/adopt', { path: src, sessionId: a.sessionId })
+                ok++
+              } catch (e) {
+                fail++
+                if (!firstErr) firstErr = e && e.message ? e.message : '失败'
+              }
+              continue
+            }
+            const target = a.sourcePath
+              ? { path: a.sourcePath, abs: true }
+              : a.libPath
+                ? { path: a.libPath, abs: false }
+                : { path: a.abs, abs: true }
+            say((kind === 'upload' ? '正在上传 ' : '正在生成分享链接 ') + progress + '…')
+            try {
+              const b = await post(kind === 'upload' ? '/cloud/push' : '/share', target)
+              if (kind === 'share' && b && b.url) urls.push(b.url)
+              ok++
+            } catch (e) {
+              fail++
+              if (!firstErr) firstErr = e && e.message ? e.message : '失败'
+              /* 云同步没配置时后面全是同一个错，直接停 */
+              if (/未配置|还没配置/.test(firstErr)) break
+            }
+          }
+        } finally {
+          let copied = false
+          if (kind === 'share' && urls.length) {
+            try {
+              if (navigator.clipboard) { await navigator.clipboard.writeText(urls.join('\n')); copied = true }
+            } catch { /* 无剪贴板权限 */ }
+          }
+          setBusy(false)
+          setSelected(new Set())
+          const tail = fail ? '，失败 ' + fail + ' 个（' + firstErr + '）' : ''
+          if (kind === 'adopt') say('已收进资料库 ' + ok + ' 个' + (skip ? '，' + skip + ' 个已在库内' : '') + tail)
+          else if (kind === 'upload') say('已上传 ' + ok + ' 个' + tail)
+          else say('已生成 ' + urls.length + ' 条分享链接' + (urls.length ? (copied ? '并复制' : '，复制到剪贴板失败') : '') + tail)
+          if (ok > 0) notifyArtifactChanged()
+        }
+      }
+
       const renderRow = (a, i) => {
         const full = a.abs || a.sourcePath || a.libPath || ''
         const name = String(full).split(/[\\/]/).pop() || '未命名文件'
+        const key = pathKeyOf(a)
+        const on = selected.has(key)
         return h('div', {
           key: (a.sessionId || '') + '|' + full + '|' + i,
-          className: 'wb-stab-row', role: 'button', tabIndex: 0, title: full,
+          className: 'wb-stab-row' + (on ? ' is-selected' : ''), role: 'button', tabIndex: 0, title: full,
           onClick: () => openFile(a),
           onKeyDown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openFile(a) } },
         },
+          h('span', { className: 'wb-stab-check' },
+            h('span', {
+              className: 'wb-checkbox' + (on ? ' on' : ''), role: 'checkbox', 'aria-checked': !!on, title: '选择',
+              onClick: (e) => { e.stopPropagation(); toggleSel(key) },
+            }, on && Icon.check(11))),
           h('span', { className: 'wb-stab-tile' }, fileIcon(name, 22)),
           h('div', { className: 'wb-stab-main' },
             h('div', { className: 'wb-stab-name' },
@@ -3274,7 +3410,41 @@
             h('div', { className: 'wb-stab-empty-icon' }, Icon.robot(34)),
             h('div', null, '本对话还没有产物'),
             h('div', { className: 'wb-stab-empty-sub' }, 'Agent 新增或修改的文件会出现在这里，点开即可在右侧预览'))
-        : h('div', { className: 'wb-stab-list' }, items.map(renderRow))
+        : filtered.length === 0 ? h('div', { className: 'wb-stab-empty' },
+            h('div', null, '没有匹配的产物'),
+            h('div', { className: 'wb-stab-empty-sub' }, '换个关键词或类型试试'))
+        : h('div', { className: 'wb-stab-list' }, filtered.map(renderRow))
+
+      const tools = h('div', { className: 'wb-stab-tools' },
+        h('div', { className: 'wb-stab-search' },
+          Icon.search(13),
+          h('input', {
+            value: query,
+            onChange: e => setQuery(e.target.value),
+            placeholder: '搜索本对话产物…',
+          }),
+          query && h('span', { className: 'wb-search-clear', onClick: () => setQuery('') }, Icon.x(12))),
+        h('div', { className: 'wb-filter' },
+          h('button', {
+            type: 'button',
+            className: 'wb-filter-btn' + (typeFilter !== 'all' ? ' on' : ''),
+            onClick: () => setFilterOpen(v => !v),
+          }, (TYPE_FILTERS.find(([v]) => v === typeFilter) || TYPE_FILTERS[0])[1],
+            h('span', { className: 'wb-chevron down' }, Icon.chevron(12))),
+          filterOpen && h(React.Fragment, null,
+            h('div', { className: 'wb-menu-mask', onClick: () => setFilterOpen(false) }),
+            h('div', { className: 'wb-filter-menu' },
+              TYPE_FILTERS.map(([v, label]) => h('div', {
+                key: v,
+                className: 'wb-menu-item' + (typeFilter === v ? ' active' : ''),
+                onClick: () => { setTypeFilter(v); setFilterOpen(false) },
+              }, label))))),
+        filtered.length > 0 && h('span', {
+          className: 'wb-stab-selectall', role: 'button', tabIndex: 0,
+          title: allSelected ? '取消全选' : '全选当前列表',
+          onClick: toggleAll,
+          onKeyDown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleAll() } },
+        }, allSelected ? '取消全选' : '全选'))
 
       return h('div', { className: 'wb-panel wb-stab' + (props.variant === 'view' ? ' wb-stab--view' : '') },
         /* 顶部视图页不显示标题/刷新/去资料库这排：列表本身就说明内容，刷新由产物广播与补扫驱动 */
@@ -3293,6 +3463,13 @@
               onClick: () => { try { props.openLibrary(sessionId) } catch { /* 布局服务不可用时静默 */ } },
               onKeyDown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); try { props.openLibrary(sessionId) } catch { /* 同上 */ } } },
             }, Icon.folder(15)))),
+        phase === 'ready' && tools,
+        selected.size > 0 && h('div', { className: 'wb-stab-selbar' },
+          h('span', { className: 'wb-stab-selcount' }, '已选 ' + selected.size + ' 项'),
+          h('button', { className: 'wb-mini-btn', disabled: busy, onClick: () => runBatch('adopt') }, '收进库'),
+          h('button', { className: 'wb-mini-btn', disabled: busy, onClick: () => runBatch('upload') }, '上传云端'),
+          h('button', { className: 'wb-mini-btn', disabled: busy, onClick: () => runBatch('share') }, '分享链接'),
+          h('button', { className: 'wb-mini-btn', disabled: busy, onClick: () => setSelected(new Set()) }, '取消')),
         note && h('div', { className: 'wb-stab-note' }, note),
         body,
         scanning && h('div', { className: 'wb-stab-scan' }, '正在补扫历史产物…'))
@@ -3313,6 +3490,7 @@
       const [items, setItems] = useState([])
       const seen = useRef({ boot: null, id: -1 })
       const timers = useRef(new Map())
+      const exitTimers = useRef(new Map())
       const rootRef = useRef('')
       const [copiedId, setCopiedId] = useState(null)
       const [actErrId, setActErrId] = useState(null)
@@ -3349,7 +3527,13 @@
           clearTimeout(timer)
           timers.current.delete(key)
         }
-        setItems(cur => cur.filter(x => x.key !== key))
+        if (exitTimers.current.has(key)) return
+        /* 先进入退场态（CSS 动画下落淡出），动画结束再从列表移除 */
+        setItems(cur => cur.map(x => (x.key === key ? { ...x, leaving: true } : x)))
+        exitTimers.current.set(key, setTimeout(() => {
+          exitTimers.current.delete(key)
+          setItems(cur => cur.filter(x => x.key !== key))
+        }, NOTICE_EXIT_MS))
       }
       const openItem = (item) => {
         dismiss(item.key)
@@ -3389,6 +3573,8 @@
           clearInterval(timer)
           for (const t of timers.current.values()) clearTimeout(t)
           timers.current.clear()
+          for (const t of exitTimers.current.values()) clearTimeout(t)
+          exitTimers.current.clear()
         }
       }, [])
 
@@ -3402,9 +3588,9 @@
       }, items.map(item => h('div', {
         key: item.key,
         role: 'button',
-        tabIndex: 0,
+        tabIndex: item.leaving ? -1 : 0,
         title: '打开资料库 · 本地产物并定位到该会话',
-        className: 'wb-notice-card',
+        className: 'wb-notice-card' + (item.leaving ? ' wb-notice-leaving' : ''),
         onClick: () => openItem(item),
         onKeyDown: (e) => {
           if (e.key === 'Enter' || e.key === ' ') {
@@ -3418,7 +3604,7 @@
           if (t) { clearTimeout(t); timers.current.delete(item.key) }
         },
         onMouseLeave: () => {
-          if (!timers.current.has(item.key)) {
+          if (!item.leaving && !timers.current.has(item.key)) {
             timers.current.set(item.key, setTimeout(() => dismiss(item.key), NOTICE_TTL_MS))
           }
         },
@@ -3427,7 +3613,10 @@
           background: 'var(--dsw-alias-bg-elevated, #ffffff)',
           border: '1px solid var(--dsw-alias-border-l2, #e5e7eb)',
           borderRadius: 'var(--dsw-radius-md, 8px)',
-          animation: 'dsh-wb-notice-in .18s ease-out',
+          pointerEvents: item.leaving ? 'none' : undefined,
+          animation: item.leaving
+            ? 'dsh-wb-notice-out ' + (NOTICE_EXIT_MS / 1000) + 's ease-in forwards'
+            : 'dsh-wb-notice-in .2s cubic-bezier(.2,.8,.2,1)',
         },
       },
         h('span', {

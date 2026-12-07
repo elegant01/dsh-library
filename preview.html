@@ -423,6 +423,7 @@
     if (path === '/cloud/test') return mockJson({ ok: true, detail: '连接成功，云端前缀下已有 3 个文件（mock）' })
     if (path === '/cloud/sync') return mockJson({ pushed: 2, pulled: 1, skipped: 5, errors: [] })
     if (path === '/cloud/push') return mockJson({ ok: true, path: 'projects/' + String(body.path || 'file').split(/[\\/]/).pop() })
+    if (path === '/adopt') return mockJson({ ok: true, path: String(body.path || 'file').split(/[\\/]/).pop() })
     if (path === '/share') return mockJson({ ok: true, url: 'https://wb-desk-1313545220.cos.ap-guangzhou.myqcloud.com/dsh-library/mock?q-signature=abc', expiresDays: 7 })
     if (path === '/search') {
       const q = (params.get('q') || '').toLowerCase()
