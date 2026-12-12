@@ -15,6 +15,14 @@
 
 ### 修复
 
+- **兼容 DSH 0.3.0**：`engines.dsh` 上限由 `<0.3.0-0` 放宽到 `<0.4.0-0`。
+  宿主启动时会按该范围校验插件，0.3.0-rc.1 起旧范围会判不兼容、整个插件被跳过
+  不加载。已逐篇核对 0.2.2-rc.5 → 0.3.0-rc.1 全部升级指南：插件用到的 slot
+  （main / sidebar.panellist / shell.overlay / conversation.view /
+  sidebar.right.pane.tab / sidebar.right.tab.document.actions /
+  deliverables.file.actions / deliverables.review.file.actions）、
+  `tools/pre-execute`·`tools/post-execute` 事件、React 19 运行时与 JSONL
+  会话持久化均无破坏式变更。
 - **「会话产物」视图页不再显示底部输入框**：该页只用于浏览产物，切到该页签即隐藏输入区，
   切回「对话」恢复。
 - **产物气泡进出场过渡**：右下角产物气泡出现时自下方上浮淡入，自动消失/关闭时反向下落
