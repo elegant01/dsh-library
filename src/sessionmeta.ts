@@ -143,3 +143,58 @@ export async function sessionLastActive(sessionId: string): Promise<number | nul
     return null
   }
 }
+
+/**
+ * 读取某条持久化用户消息的纯文本（聊天消息「存入资料库」用）。
+ * 消息 id 来自日志事件 data.id；只要 source.kind === 'user' 的真实消息，
+ * 跳过 system-reminder 之类的上下文注入。
+ * 找不到 / 运行时无 zstd 时返回 null。
+ */
+export async function readUserMessageText(sessionId: string, messageId: string): Promise<string | null> {
+  if (!sessionId || sessionId === '未知会话' || !messageId || !zstdDecompress) return null
+  const file = await locateSessionFile(sessionId)
+  if (!file) return null
+  let buf: Buffer
+  try {
+    buf = await readFile(file)
+  } catch {
+    return null
+  }
+  const needle = `"id":"${messageId}"`
+  const offsets: number[] = [0]
+  for (let i = buf.indexOf(ZSTD_MAGIC, 4); i !== -1; i = buf.indexOf(ZSTD_MAGIC, i + 4)) {
+    offsets.push(i)
+  }
+  for (let k = 0; k < offsets.length; k++) {
+    const end = k + 1 < offsets.length ? offsets[k + 1] : buf.length
+    let out: Buffer
+    try {
+      out = zstdDecompress(buf.subarray(offsets[k], end))
+    } catch {
+      continue
+    }
+    const text = out.toString('utf8')
+    if (!text.includes(needle)) continue
+    for (const line of text.split('\n')) {
+      if (!line || !line.startsWith('{"type":"user/message"') || !line.includes(needle)) continue
+      try {
+        const ev = JSON.parse(line) as {
+          data?: {
+            id?: string
+            source?: { kind?: string }
+            content?: Array<{ type?: string; text?: string }>
+          }
+        }
+        if (ev.data?.id !== messageId || ev.data?.source?.kind !== 'user') continue
+        const parts = (ev.data?.content || [])
+          .filter(b => b && b.type === 'text' && typeof b.text === 'string')
+          .map(b => b.text as string)
+        const joined = parts.join('\n').trim()
+        if (joined) return joined
+      } catch {
+        // 半截行，继续找
+      }
+    }
+  }
+  return null
+}

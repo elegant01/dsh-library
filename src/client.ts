@@ -495,7 +495,10 @@
     }
 
     /* ── 主面板：左侧菜单（新建/最近使用/本地产物/我的资料）+ 右侧内容区 ── */
-    function LibraryPage({ uiWorkspace }) {
+    function LibraryPage({ uiWorkspace, useMediaQuery, useMobile }) {
+      /* 响应式：手机/窄屏时菜单变覆盖抽屉、抽屉式预览全宽（宿主 uiResponsive 服务提供的标准道具） */
+      const narrow = (typeof useMediaQuery === 'function' ? !!useMediaQuery('(max-width: 760px)') : false)
+        || (typeof useMobile === 'function' ? !!useMobile() : false)
       const [section, setSection] = useState('recent')   // recent | files | pending（默认落在最近访问）
       const [recentTab, setRecentTab] = useState('recent') // 最近访问页内：recent | favs
       const [overlay, setOverlay] = useState(false)      // 本地产物弹层（覆盖整页）
@@ -556,6 +559,12 @@
         try { localStorage.setItem('wbdesk-side-collapsed', next ? '1' : '0') } catch { /* 隐私模式就算了 */ }
         return next
       })
+      /* 进入窄屏时自动收起菜单（之后用户可再打开，作为覆盖抽屉） */
+      const wasNarrow = useRef(narrow)
+      useEffect(() => {
+        if (narrow && !wasNarrow.current) setSideCollapsed(true)
+        wasNarrow.current = narrow
+      }, [narrow])
       const [newMenuAt, setNewMenuAt] = useState('')   // 新建菜单锚点：'' | 'top' | 'tree'
       const showNew = newMenuAt !== ''
       const [showLink, setShowLink] = useState(false)
@@ -2206,7 +2215,9 @@
         return rows(tree, 0)
       }
 
-      return h('div', { className: 'wb-panel' },
+      return h('div', { className: 'wb-panel' + (narrow ? ' wb-mobile' : '') },
+        /* 窄屏：菜单展开时铺一层遮罩，点一下收回 */
+        narrow && !sideCollapsed ? h('div', { className: 'wb-side-backdrop', onClick: toggleSide }) : null,
         /* 左侧菜单 */
         h('div', { className: 'wb-sidemenu' + (sideCollapsed ? ' collapsed' : '') },
           h('div', { className: 'wb-side-head' },
@@ -3085,6 +3096,42 @@
       /* 「会话产物」视图页只浏览产物，不承接对话：隐藏宿主的底部输入区
          （输入框与视图是并列渲染的，宿主不随 conversation.view 切换收起） */
       [data-conversation-scroll]:has(.wb-stab--view) > [data-composer-seat] { display: none; }
+
+      /* ── 摘录 / 会话面板概览 / 侧栏角标 / 输入提示 ──
+         这几处挂在资料库面板之外（聊天行、输入栏、会话侧栏、侧栏行），
+         取不到 --wb-* 变量，直接用宿主令牌 + 兜底色。 */
+      .wb-pill-act { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; margin-left: 4px;
+        border-radius: 6px; font-size: var(--dsh-content-font-size-secondary, 13px);
+        color: var(--dsw-alias-label-secondary, #646a73); cursor: pointer; user-select: none; }
+      .wb-pill-act:hover { background: var(--dsw-alias-card-fill-hover, rgba(0,0,0,.05)); color: var(--dsw-alias-label-primary, #1f2329); }
+      .wb-pill-act.on { color: #1a7f37; }
+      .wb-pill-act.bad { color: #d83931; }
+      .wb-chat-act { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px;
+        border-radius: 6px; color: var(--dsw-alias-label-tertiary, #8f959e); cursor: pointer; }
+      .wb-chat-act:hover { background: var(--dsw-alias-card-fill-hover, rgba(0,0,0,.05)); color: var(--dsw-alias-label-secondary, #646a73); }
+      .wb-chat-act.on { color: #1a7f37; }
+
+      .wb-sp-sec { display: flex; flex-direction: column; gap: 1px; }
+      .wb-sp-row { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 6px; cursor: pointer; }
+      .wb-sp-row:hover, .wb-sp-row:focus-visible { background: var(--dsw-alias-card-fill-hover, rgba(0,0,0,.05)); outline: none; }
+      .wb-sp-ic { width: 16px; height: 16px; flex: none; }
+      .wb-sp-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+        font-size: var(--dsh-content-font-size-secondary, 13px); color: var(--dsw-alias-label-primary, #1f2329); }
+      .wb-sp-time { flex: none; font-size: var(--dsh-content-font-size-secondary, 13px); color: var(--dsw-alias-label-tertiary, #8f959e); }
+      .wb-sp-more { display: inline-block; margin-top: 2px; padding: 4px 8px; border-radius: 6px; width: fit-content;
+        font-size: var(--dsh-content-font-size-secondary, 13px); color: #3370ff; cursor: pointer; }
+      .wb-sp-more:hover { background: var(--dsw-alias-card-fill-hover, rgba(0,0,0,.05)); }
+
+      .wb-side-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 16px; height: 16px;
+        padding: 0 4px; border-radius: 8px; font-size: 10px; line-height: 1; font-weight: 600; color: #fff; background: #d83931; }
+      .wb-input-hint { color: var(--dsw-alias-label-tertiary, #8f959e); }
+
+      /* ── 窄屏 / 手机：菜单变覆盖抽屉，弹层抽屉全宽 ── */
+      .wb-mobile .wb-sidemenu:not(.collapsed) { position: absolute; left: 0; top: 0; bottom: 0; z-index: 46;
+        width: min(78vw, 300px); max-width: 300px; box-shadow: 0 8px 32px rgba(0,0,0,.28); }
+      .wb-side-backdrop { position: absolute; inset: 0; z-index: 45; background: rgba(0,0,0,.28); }
+      .wb-mobile .wb-drawer { width: 100%; max-width: 100%; }
+      .wb-mobile .wb-overlay-top { padding: 10px 12px 2px; }
     `
 
     /* ── 会话产物气泡：右下角悬浮，几秒后自动消失（形态对齐 memory-watchdog 的 toast）── */
@@ -3225,6 +3272,153 @@
         .map(seg => encodeURIComponent(seg).replace(/%3A/gi, ':'))
         .join('/')
       return 'dsh-resource://file/session/' + encodeURIComponent(sessionId) + '/' + encoded
+    }
+
+    /* ── 摘录：选中文字 / 整条用户消息 → 资料库 Markdown（DSH 0.3 新 slot） ── */
+    function snippetNameOf(text) {
+      const first = String(text || '').split(/\r?\n/).map(s => s.trim()).find(Boolean) || ''
+      const flat = first.replace(/^#+\s*/, '').replace(/[*_`>[\]()]/g, '').trim()
+      return Array.from(flat).slice(0, 40).join('')
+    }
+    async function saveSnippet(text, source, name?) {
+      const payload: Record<string, unknown> = { text, source }
+      if (name) payload.name = name
+      return post('/snippet', payload)
+    }
+
+    /* 选中文本浮动条里的「存资料库」（conversation.chat.selection-actions） */
+    function SaveSelectionAction(props) {
+      const [state, setState] = useState('idle') // idle | busy | done | fail
+      const timer = useRef(null)
+      useEffect(() => () => { if (timer.current) clearTimeout(timer.current) }, [])
+      const flash = (s) => {
+        setState(s)
+        if (timer.current) clearTimeout(timer.current)
+        timer.current = setTimeout(() => setState('idle'), 1500)
+      }
+      const run = async (e) => {
+        if (e && e.stopPropagation) e.stopPropagation()
+        if (e && e.preventDefault) e.preventDefault()
+        if (state === 'busy' || state === 'done') return
+        let text = ''
+        try { text = String(props.readText ? props.readText() : '') } catch { text = '' }
+        text = text.trim()
+        if (!text) { flash('fail'); return }
+        setState('busy')
+        try {
+          await saveSnippet(text, { sessionId: props.sessionId, kind: 'selection' }, snippetNameOf(text))
+          setState('done')
+          try { props.clearSelection && props.clearSelection() } catch { /* 选区已消失 */ }
+          timer.current = setTimeout(() => { try { props.dismiss && props.dismiss() } catch { /* 已关闭 */ } }, 350)
+        } catch {
+          flash('fail')
+        }
+      }
+      const label = state === 'done' ? '已存入' : state === 'fail' ? '保存失败' : state === 'busy' ? '保存中…' : '存资料库'
+      return h('span', {
+        className: 'wb-pill-act' + (state === 'done' ? ' on' : '') + (state === 'fail' ? ' bad' : ''),
+        role: 'button', tabIndex: 0,
+        title: '把选中的文字存成资料库里的 Markdown 摘录',
+        onClick: run,
+        onKeyDown: (e) => { if (e.key === 'Enter' || e.key === ' ') run(e) },
+      }, Icon.pin(13), h('span', null, label))
+    }
+
+    /* 用户消息操作行里的「存入资料库」（conversation.chat.user-actions） */
+    function SaveMessageAction(props) {
+      const [state, setState] = useState('idle')
+      const timer = useRef(null)
+      useEffect(() => () => { if (timer.current) clearTimeout(timer.current) }, [])
+      const flash = (s) => {
+        setState(s)
+        if (timer.current) clearTimeout(timer.current)
+        timer.current = setTimeout(() => setState('idle'), 1600)
+      }
+      const run = async (e) => {
+        if (e && e.stopPropagation) e.stopPropagation()
+        if (e && e.preventDefault) e.preventDefault()
+        if (state === 'busy' || state === 'done') return
+        const sessionId = props.sessionId || ''
+        const messageId = props.messageId || ''
+        if (!sessionId || !messageId) { flash('fail'); return }
+        setState('busy')
+        try {
+          const m = await api('/message?sessionId=' + encodeURIComponent(sessionId) + '&messageId=' + encodeURIComponent(messageId))
+          await saveSnippet(String(m.text || ''), {
+            sessionId, messageId, sessionTitle: m.sessionTitle || '', kind: 'message',
+          }, snippetNameOf(m.text))
+          setState('done')
+          timer.current = setTimeout(() => setState('idle'), 1600)
+        } catch {
+          flash('fail')
+        }
+      }
+      const title = state === 'done' ? '已存入资料库' : state === 'fail' ? '保存失败，稍后再试' : '把这条消息存成资料库里的 Markdown 摘录'
+      return h('span', {
+        className: 'wb-chat-act' + (state === 'done' ? ' on' : ''),
+        role: 'button', tabIndex: 0, title,
+        onClick: run,
+        onKeyDown: (e) => { if (e.key === 'Enter' || e.key === ' ') run(e) },
+      }, state === 'done' ? Icon.check(14) : Icon.pin(14))
+    }
+
+    /* 右侧会话面板「会话产物」概览（conversation.session.panel.section）：
+       只放最近几条 + 总数，点「查看全部」跳资料库「本地产物」并定位本会话。 */
+    function SessionPanelArtifactsSection({ openAll, dismissOverlay, ...props }) {
+      const sessionId = props.sessionId
+      const { items, phase } = useSessionArtifacts(sessionId)
+      if (phase !== 'ready' || !items.length) return null
+      const nameOf = (a) => String(a.abs || a.sourcePath || a.libPath || '').split(/[\\/]/).pop() || '未命名文件'
+      const top = items.slice(0, 3)
+      const openOne = (a) => {
+        try { dismissOverlay && dismissOverlay() } catch { /* docked 下无操作 */ }
+        openAll && openAll({ sessionId, sessionTitle: a && a.title })
+      }
+      return h('div', { className: 'wb-sp-sec' },
+        top.map((a, i) => h('div', {
+          key: (a.sourcePath || a.abs || a.libPath || '') + i,
+          className: 'wb-sp-row',
+          title: nameOf(a),
+          role: 'button', tabIndex: 0,
+          onClick: () => openOne(a),
+          onKeyDown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openOne(a) } },
+        },
+          h('img', { className: 'wb-sp-ic', src: fileIconUrl(fileIconType(nameOf(a))), alt: '', 'aria-hidden': true }),
+          h('span', { className: 'wb-sp-name' }, nameOf(a)),
+          h('span', { className: 'wb-sp-time' }, fmtTime(a.mtime || (a.time ? Date.parse(a.time) : 0))))),
+        h('span', {
+          className: 'wb-sp-more',
+          role: 'button', tabIndex: 0,
+          onClick: () => { try { dismissOverlay && dismissOverlay() } catch { /* ignore */ } if (openAll) openAll({ sessionId }) },
+          onKeyDown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (openAll) openAll({ sessionId }) } },
+        }, '查看全部 ' + items.length + ' →'))
+    }
+
+    /* 侧栏「资料库」行尾的待确认角标（sidebar.panellist.trailing，非交互内容） */
+    function SidebarTrailingBadge(props) {
+      const [count, setCount] = useState(0)
+      const active = !!props.active
+      useEffect(() => {
+        let alive = true
+        const pull = () => api('/pending')
+          .then(b => { if (alive) setCount((b.items || []).length) })
+          .catch(() => { /* 宿主没起来前静默 */ })
+        pull()
+        const t = setInterval(pull, 30000)
+        return () => { alive = false; clearInterval(t) }
+      }, [active])
+      if (!count) return null
+      return h('span', {
+        className: 'wb-side-badge',
+        title: count + ' 条待确认修改',
+        'aria-hidden': props.wide ? undefined : true,
+      }, String(count))
+    }
+
+    /* 空输入框占位（conversation.input.placeholder，chain） */
+    function ComposerArtifactHint() {
+      return h('span', { className: 'wb-input-hint' },
+        '描述任务；选中对话文字或点消息旁 📌 可存入资料库')
     }
 
     function SessionArtifactsIcon({ size = 24 }: { size?: number }) {
@@ -3810,15 +4004,49 @@
         return () => { style.remove() }
       }, 'dsh-library: theme')
       ctx.slots.inject('main', () =>
-        ctx.slots.register({ name: 'main', key: 'dsh-library' }, () => h(LibraryPage, { uiWorkspace })))
+        ctx.slots.register({ name: 'main', key: 'dsh-library' }, (props) =>
+          h(LibraryPage, {
+            uiWorkspace,
+            useMediaQuery: props && props.useMediaQuery,
+            useMobile: props && props.useMobile,
+          })))
       ctx.slots.inject('sidebar.panellist', () =>
         ctx.slots.register(
           { name: 'sidebar.panellist', id: 'dsh-library', order: 36, label: () => '资料库' },
           PanelIcon))
+      /* 侧栏「资料库」行尾待确认角标（非交互，折叠栏显示在图标右上角） */
+      ctx.slots.inject('sidebar.panellist.trailing', () =>
+        ctx.slots.register(
+          { name: 'sidebar.panellist.trailing', id: 'dsh-library' },
+          (props) => h(SidebarTrailingBadge, props)))
       ctx.slots.inject('shell.overlay', () =>
         ctx.slots.register(
           { name: 'shell.overlay', id: 'dsh-library.notices' },
           () => h(FileNoticeToasts, { onOpen: openArtifactNav })))
+      /* 摘录：选中一段对话文字 → 资料库 Markdown（DSH 0.3 的浮动选择动作位） */
+      ctx.slots.inject('conversation.chat.selection-actions', () =>
+        ctx.slots.register(
+          { name: 'conversation.chat.selection-actions', id: 'dsh-library.snippet', order: 10, label: '存资料库' },
+          (props) => h(SaveSelectionAction, props)))
+      /* 摘录：整条用户消息 → 资料库 Markdown（消息操作行） */
+      ctx.slots.inject('conversation.chat.user-actions', () =>
+        ctx.slots.register(
+          { name: 'conversation.chat.user-actions', id: 'dsh-library.snippet', order: 10 },
+          (props) => h(SaveMessageAction, props)))
+      /* 右侧会话面板：本会话产物概览（最近 3 条 + 查看全部） */
+      ctx.slots.inject('conversation.session.panel.section', () =>
+        ctx.slots.register(
+          { name: 'conversation.session.panel.section', id: 'dsh-library.artifacts', order: 150, label: '会话产物' },
+          (props) => h(SessionPanelArtifactsSection, {
+            ...props,
+            openAll: openArtifactNav,
+            dismissOverlay: props && props.dismissOverlay,
+          })))
+      /* 空输入框提示：告诉用户能选中文字存资料库 */
+      ctx.slots.inject('conversation.input.placeholder', () =>
+        ctx.slots.register(
+          { name: 'conversation.input.placeholder', select: (owner) => (owner && owner.sessionId ? owner.sessionId : null) },
+          () => h(ComposerArtifactHint)))
       /* 交付文件横向卡片：官方 slot 加上传/分享按钮 */
       ctx.slots.inject('deliverables.file.actions', () =>
         ctx.slots.register(

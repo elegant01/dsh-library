@@ -3,6 +3,37 @@
 本文件记录本插件的重要改动。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.9.0] - 2026-12-13
+
+### 新增
+
+- **选中文字存入资料库**：在对话里选中一段文字（浮动操作条，引用按钮旁）点「存资料库」，
+  选中内容落成资料库根目录下的 Markdown 摘录，自动带「摘录自 DSH 会话「标题」· 时间」来源行；
+  同名自动加序号，写入后触发云同步（若已开启）。
+- **整条用户消息存入资料库**：每条用户消息的操作行（复制旁）新增 📌 按钮，把这句需求/提示词
+  原样存成 Markdown 摘录（宿主从会话日志按消息 id 取原文，不受前端 DOM 影响）。
+- **会话面板「会话产物」概览**：右侧会话面板（环境那一片）新增可折叠「会话产物」区块，
+  列出本会话最近 3 条产物 + 总数，「查看全部」跳到资料库「本地产物」并定位本会话。
+- **侧栏待确认角标**：侧栏「资料库」入口行尾显示待确认数量（折叠成图标栏时显示在图标右上角），
+  30 秒自动刷新。
+- **空输入框提示**：对话输入框为空时提示「选中对话文字或点消息旁 📌 可存入资料库」。
+- **`/save` 命令**：在输入框直接执行 `/save`（不发模型），把本会话最近产生的文件收进资料库。
+- **窄屏 / 手机适配**：资料库面板在窄于 760px（或手机）时，左侧菜单改为覆盖抽屉（带遮罩、
+  点空白收回），文件抽屉预览全宽，弹层顶栏收紧。
+
+## [0.8.4] - 2026-12-13
+
+### 修复
+
+- **兼容 DSH 0.3.0**：`engines.dsh` 上限由 `<0.3.0-0` 放宽到 `<0.4.0-0`。
+  宿主启动时会按该范围校验插件，0.3.0-rc.1 起旧范围会判不兼容、整个插件被跳过
+  不加载。已逐篇核对 0.2.2-rc.5 → 0.3.0-rc.1 全部升级指南：插件用到的 slot
+  （main / sidebar.panellist / shell.overlay / conversation.view /
+  sidebar.right.pane.tab / sidebar.right.tab.document.actions /
+  deliverables.file.actions / deliverables.review.file.actions）、
+  `tools/pre-execute`·`tools/post-execute` 事件、React 19 运行时与 JSONL
+  会话持久化均无破坏式变更。
+
 ## [0.8.3] - 2026-12-07
 
 ### 新增
@@ -19,19 +50,6 @@
   切回「对话」恢复。
 - **产物气泡进出场过渡**：右下角产物气泡出现时自下方上浮淡入，自动消失/关闭时反向下落
   淡出，不再瞬间消失。
-
-## [0.8.4] - 2026-12-13
-
-### 修复
-
-- **兼容 DSH 0.3.0**：`engines.dsh` 上限由 `<0.3.0-0` 放宽到 `<0.4.0-0`。
-  宿主启动时会按该范围校验插件，0.3.0-rc.1 起旧范围会判不兼容、整个插件被跳过
-  不加载。已逐篇核对 0.2.2-rc.5 → 0.3.0-rc.1 全部升级指南：插件用到的 slot
-  （main / sidebar.panellist / shell.overlay / conversation.view /
-  sidebar.right.pane.tab / sidebar.right.tab.document.actions /
-  deliverables.file.actions / deliverables.review.file.actions）、
-  `tools/pre-execute`·`tools/post-execute` 事件、React 19 运行时与 JSONL
-  会话持久化均无破坏式变更。
 
 ## [0.8.2] - 2026-12-07
 

@@ -9,7 +9,7 @@
  */
 import { initLibrary } from './store.js'
 import { preExecute, postExecute, isFailure } from './interceptor.js'
-import { registerRoutes } from './routes.js'
+import { registerRoutes, adoptLatestArtifact } from './routes.js'
 import { runMaintenance } from './maintenance.js'
 
 /** cordis 插件身份；inject 声明依赖 tools 服务，缺失时插件不挂载。 */
@@ -49,6 +49,33 @@ export async function apply(ctx: HostContext): Promise<void> {
   // webServer 存在时挂资料库数据路由（headless 组合不受影响）
   if (typeof ctx.inject === 'function') {
     ctx.inject(['webServer'], (webCtx) => registerRoutes(webCtx))
+  }
+
+  // 人类命令（dsh-commands）：/save 把本会话最近产物收进资料库（不经模型）
+  if (typeof ctx.inject === 'function') {
+    ctx.inject(['commands'], (cmdsCtx: any) => {
+      const register = cmdsCtx?.commands?.register
+      if (typeof register !== 'function') return
+      const dispose = register.call(cmdsCtx.commands, {
+        name: 'save',
+        description: '把本会话最近产生的文件收进资料库',
+        handler: async (invocation: any) => {
+          const sessionId = invocation?.agent?.id ? String(invocation.agent.id) : ''
+          if (!sessionId) return { kind: 'error', text: '拿不到当前会话' }
+          try {
+            const hit = await adoptLatestArtifact(sessionId)
+            return hit
+              ? { kind: 'success', text: `已收进资料库：${hit.name}` }
+              : { kind: 'error', text: '这个会话还没有可收的产物' }
+          } catch (err) {
+            return { kind: 'error', text: '收进资料库失败：' + (err instanceof Error ? err.message : String(err)) }
+          }
+        },
+      })
+      if (typeof dispose === 'function' && typeof cmdsCtx.effect === 'function') {
+        cmdsCtx.effect(() => dispose)
+      }
+    })
   }
 
   // pre：分级写入裁决。deny 携带说明性 reason，Agent 与用户都能看懂发生了什么。

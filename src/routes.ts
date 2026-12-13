@@ -19,7 +19,7 @@ import { LIBRARY_ROOT, PENDING_DIR, TRASH_DIR } from './store.js'
 import { listPending, resolvePending } from './pending.js'
 import { listActivePins, releasePin } from './pins.js'
 import { appendArtifact, readArtifacts } from './artifacts.js'
-import { resolveSessionMeta } from './sessionmeta.js'
+import { resolveSessionMeta, readUserMessageText } from './sessionmeta.js'
 import { getDerivedArtifacts } from './artifactindex.js'
 import {
   loadCloudConfig, saveCloudConfig, syncNow, testCloud, scheduleAutoPush, pushFile, presignCosGet,
@@ -207,6 +207,19 @@ async function artifactAllowed(absPath: string): Promise<boolean> {
   return ledger.some(i => typeof i.sourcePath === 'string' && i.sourcePath.replaceAll('\\', '/').toLowerCase() === norm)
 }
 
+/** 摘录文件名：取首行去掉 markdown 标记与非法字符，最多 40 个字符。 */
+function snippetStem(raw: string): string {
+  const first = String(raw || '').split(/\r?\n/).map(s => s.trim()).find(Boolean) || '摘录'
+  const flat = first
+    .replace(/^#+\s*/, '')
+    .replace(/[*_`>[\]()]/g, '')
+    .replace(/[\\/:*?"<>|]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+  const cut = Array.from(flat).slice(0, 40).join('')
+  return cut || '摘录'
+}
+
 /**
  * 解析上传目标：库内路径校验后原样返回（统一 / 分隔）；
  * 会话产物（abs=true）先复制进库根（同名加序号不覆盖），返回库内相对路径。
@@ -389,6 +402,56 @@ export function registerRoutes(ctx: WebContext): void {
 
             if (route === '/pending' && req.method === 'GET') {
               sendJson(res, 200, { items: await listPending() })
+              return
+            }
+
+            // 摘录：读取一条持久化用户消息的纯文本（聊天消息「存入资料库」用）
+            if (route === '/message' && req.method === 'GET') {
+              const sid = url.searchParams.get('sessionId') || ''
+              const mid = url.searchParams.get('messageId') || ''
+              const text = await readUserMessageText(sid, mid)
+              if (text == null) {
+                sendJson(res, 404, { error: '找不到这条消息（会话日志可能已轮转）' })
+                return
+              }
+              const meta = await resolveSessionMeta(sid)
+              sendJson(res, 200, { text, sessionTitle: meta?.title || '' })
+              return
+            }
+
+            // 摘录：把一段文字（选中内容 / 整条消息）落成资料库根目录下的 Markdown
+            if (route === '/snippet' && req.method === 'POST') {
+              const body = JSON.parse(await readBody(req, 512 * 1024)) as {
+                text?: string
+                name?: string
+                source?: { sessionId?: string; sessionTitle?: string; messageId?: string; kind?: string }
+              }
+              if (typeof body.text !== 'string' || body.text.trim() === '') {
+                sendJson(res, 400, { error: '没有可保存的内容' })
+                return
+              }
+              if (Buffer.byteLength(body.text, 'utf8') > 256 * 1024) {
+                sendJson(res, 413, { error: '内容过大，暂不支持存入' })
+                return
+              }
+              const src = body.source || {}
+              let title = typeof src.sessionTitle === 'string' ? src.sessionTitle : ''
+              if (!title && typeof src.sessionId === 'string' && src.sessionId) {
+                try { title = (await resolveSessionMeta(src.sessionId))?.title || '' } catch { title = '' }
+              }
+              const stem = snippetStem(typeof body.name === 'string' && body.name.trim() !== '' ? body.name : body.text)
+              let rel = stem + '.md'
+              for (let n = 2; existsSync(safeJoin(rel)); n++) {
+                if (n > 500) { sendJson(res, 400, { error: '同名文件过多' }); return }
+                rel = `${stem}-${n}.md`
+              }
+              const when = new Date()
+              const pad = (x: number) => String(x).padStart(2, '0')
+              const stamp = `${when.getFullYear()}-${pad(when.getMonth() + 1)}-${pad(when.getDate())} ${pad(when.getHours())}:${pad(when.getMinutes())}`
+              const origin = title ? `> 摘录自 DSH 会话「${title}」 · ${stamp}` : `> 摘录于 ${stamp}`
+              await writeFile(safeJoin(rel), body.text.replace(/\s+$/, '') + '\n\n---\n\n' + origin + '\n', 'utf8')
+              scheduleAutoPush()
+              sendJson(res, 200, { ok: true, path: rel.replaceAll('\\', '/') })
               return
             }
 
@@ -967,3 +1030,30 @@ export function registerRoutes(ctx: WebContext): void {
 }
 
 export { PENDING_DIR }
+
+/**
+ * `/save` 命令用：把某会话最近一条产物收进资料库。
+ * 已是库内副本的直接返回；库外源文件复制进库根并记台账。找不到返回 null。
+ */
+export async function adoptLatestArtifact(sessionId: string): Promise<{ path: string; name: string } | null> {
+  const items = (await readArtifacts()).filter(i => i && i.sessionId === sessionId)
+  if (!items.length) return null
+  items.sort((a, b) => (Date.parse(String(b.time)) || 0) - (Date.parse(String(a.time)) || 0))
+  for (const item of items) {
+    const libPath = typeof item.libPath === 'string' ? item.libPath : ''
+    if (libPath && existsSync(resolve(LIBRARY_ROOT, libPath))) {
+      return { path: libPath, name: basename(libPath) }
+    }
+    const sourcePath = typeof item.sourcePath === 'string' ? item.sourcePath : ''
+    if (sourcePath && existsSync(sourcePath)) {
+      try {
+        const rel = await resolveUploadTarget(sourcePath, true)
+        await appendArtifact({ sessionId, tool: 'adopt', libPath: rel, sourcePath, kind: 'relocated' })
+        return { path: rel, name: basename(rel) }
+      } catch {
+        // 白名单/复制失败就看下一条
+      }
+    }
+  }
+  return null
+}
