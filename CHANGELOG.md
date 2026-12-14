@@ -3,6 +3,13 @@
 本文件记录本插件的重要改动。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.9.1] - 2026-12-14
+
+### 变更
+
+- **去掉空输入框提示语**：移除 `conversation.input.placeholder` 槽位注入（「描述任务；选中对话文字
+  或点消息旁 📌 可存入资料库」），输入框恢复宿主默认占位，不再覆盖提示文案。
+
 ## [0.9.0] - 2026-12-13
 
 ### 新增
