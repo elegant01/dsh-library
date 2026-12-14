@@ -3124,7 +3124,6 @@
 
       .wb-side-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 16px; height: 16px;
         padding: 0 4px; border-radius: 8px; font-size: 10px; line-height: 1; font-weight: 600; color: #fff; background: #d83931; }
-      .wb-input-hint { color: var(--dsw-alias-label-tertiary, #8f959e); }
 
       /* ── 窄屏 / 手机：菜单变覆盖抽屉，弹层抽屉全宽 ── */
       .wb-mobile .wb-sidemenu:not(.collapsed) { position: absolute; left: 0; top: 0; bottom: 0; z-index: 46;
@@ -3413,12 +3412,6 @@
         title: count + ' 条待确认修改',
         'aria-hidden': props.wide ? undefined : true,
       }, String(count))
-    }
-
-    /* 空输入框占位（conversation.input.placeholder，chain） */
-    function ComposerArtifactHint() {
-      return h('span', { className: 'wb-input-hint' },
-        '描述任务；选中对话文字或点消息旁 📌 可存入资料库')
     }
 
     function SessionArtifactsIcon({ size = 24 }: { size?: number }) {
@@ -4042,11 +4035,6 @@
             openAll: openArtifactNav,
             dismissOverlay: props && props.dismissOverlay,
           })))
-      /* 空输入框提示：告诉用户能选中文字存资料库 */
-      ctx.slots.inject('conversation.input.placeholder', () =>
-        ctx.slots.register(
-          { name: 'conversation.input.placeholder', select: (owner) => (owner && owner.sessionId ? owner.sessionId : null) },
-          () => h(ComposerArtifactHint)))
       /* 交付文件横向卡片：官方 slot 加上传/分享按钮 */
       ctx.slots.inject('deliverables.file.actions', () =>
         ctx.slots.register(
