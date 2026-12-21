@@ -2,10 +2,10 @@
  * dsh-library 网页客户端：侧栏「资料库」图标 + 主面板。
  *
  * UI 按 WorkBuddy「资料库」真实结构复刻（2026-11-19 用户对照 WorkBuddy 客户端口述校正）：
- *   - 左侧菜单：新建（菜单项，下拉出文档/表格/网页/文件夹）/ 最近访问 / 本地产物 / 我的资料 / 待确认（徽标）
+ *   - 左侧菜单：新建（菜单项，下拉出文档/表格/网页/文件夹）/ 最近访问 / 会话产物 / 我的资料 / 待确认（徽标）
  *   - 最近访问页内分两个 tab：最近访问（打开过的文件） / 我的收藏（全库收藏汇总）
  *   - 右侧内容区：我的资料 = 文件夹逐级进入 + 面包屑 + 可排序表头（名称/类型/更新人/更新时间/大小）
- *   - 本地产物：点开为覆盖整页的弹层——左上角「返回资料库」，下方筛选区 +
+ *   - 会话产物：点开为覆盖整页的弹层——左上角「返回资料库」，下方筛选区 +
  *     表头，内容按 工作区 → 会话 分组列出 Agent 产物；点文件右侧滑出抽屉预览
  *   - 待确认：Agent 修改已有文件的审阅队列，行内接受/拒绝
  * 数据来自同源 /dsh-library/*（host 半 src/routes.ts 注册的路由）。
@@ -410,7 +410,7 @@ window.__ModuleLoader__.load({
         }
         /* ── 侧栏图标 ── */
         const PanelIcon = () => h('svg', { width: 18, height: 18, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8 }, h('path', { d: 'M4 4h9a3 3 0 0 1 3 3v13H7a3 3 0 0 1-3-3V4z' }), h('path', { d: 'M16 7l4-2v13a2 2 0 0 1-2 2h-2' }), h('path', { d: 'M7 8h5M7 11h5M7 14h3' }));
-        /* ── 跨槽位导航：右下角产物气泡（shell.overlay）→ 资料库「本地产物」并定位会话 ──
+        /* ── 跨槽位导航：右下角产物气泡（shell.overlay）→ 资料库「会话产物」并定位会话 ──
            气泡与资料库分属两个槽位、两棵 React 树，用模块级意图队列 + 监听器衔接；
            面板未挂载时把意图留在 pending，等 LibraryPage 挂载后消费。 */
         const artifactNav = {
@@ -511,14 +511,14 @@ window.__ModuleLoader__.load({
                 onClick: () => { setIdx(i); setSel(null); },
             }, s.name))));
         }
-        /* ── 主面板：左侧菜单（新建/最近使用/本地产物/我的资料）+ 右侧内容区 ── */
+        /* ── 主面板：左侧菜单（新建/最近使用/会话产物/我的资料）+ 右侧内容区 ── */
         function LibraryPage({ uiWorkspace, useMediaQuery, useMobile }) {
             /* 响应式：手机/窄屏时菜单变覆盖抽屉、抽屉式预览全宽（宿主 uiResponsive 服务提供的标准道具） */
             const narrow = (typeof useMediaQuery === 'function' ? !!useMediaQuery('(max-width: 760px)') : false)
                 || (typeof useMobile === 'function' ? !!useMobile() : false);
             const [section, setSection] = useState('recent'); // recent | files | pending（默认落在最近访问）
             const [recentTab, setRecentTab] = useState('recent'); // 最近访问页内：recent | favs
-            const [overlay, setOverlay] = useState(false); // 本地产物弹层（覆盖整页）
+            const [overlay, setOverlay] = useState(false); // 会话产物弹层（覆盖整页）
             const [tree, setTree] = useState([]);
             const [allMeta, setAllMeta] = useState({}); // 含 inbox 的全库 path → {size, mtime}
             const [pending, setPending] = useState([]);
@@ -553,9 +553,7 @@ window.__ModuleLoader__.load({
             const [sort, setSort] = useState({ key: 'name', dir: 1 });
             const [selected, setSelected] = useState(new Set());
             const [openGroups, setOpenGroups] = useState(new Set());
-            const [treeOpen, setTreeOpen] = useState(new Set()); // 侧栏「我的资料」目录树展开的文件夹
-            const [treeCollapsed, setTreeCollapsed] = useState(false); // 整棵文档列表的收起状态
-            const [focusIntent, setFocusIntent] = useState(null); // 气泡跳转：本地产物里要定位的会话
+            const [focusIntent, setFocusIntent] = useState(null); // 气泡跳转：会话产物里要定位的会话
             const overlayRef = useRef(null);
             const [recents, setRecents] = useState(() => {
                 try {
@@ -567,7 +565,7 @@ window.__ModuleLoader__.load({
                     return [];
                 }
             });
-            /* 本地产物弹层顶部的会话汇总条：记住已关闭的 key（产物数变化后重新出现） */
+            /* 会话产物弹层顶部的会话汇总条：记住已关闭的 key（产物数变化后重新出现） */
             const [snapDismissed, setSnapDismissed] = useState(() => {
                 try {
                     return localStorage.getItem('wbdesk-snap') || '';
@@ -761,7 +759,7 @@ window.__ModuleLoader__.load({
                     say((action === 'restore' ? '恢复' : '删除') + '失败：' + e.message);
                 }
             };
-            // 气泡跳转：打开本地产物并按会话定位；面板未挂载时的意图由 pending 兜住
+            // 气泡跳转：打开会话产物并按会话定位；面板未挂载时的意图由 pending 兜住
             useEffect(() => {
                 const handle = (intent) => {
                     artifactNav.pending = null;
@@ -775,7 +773,7 @@ window.__ModuleLoader__.load({
             }, []);
             useEffect(() => { if (!overlay)
                 setFocusIntent(null); }, [overlay]);
-            // 打开本地产物弹层时重拉产物，保证看到的不是页面加载时的旧快照
+            // 打开会话产物弹层时重拉产物，保证看到的不是页面加载时的旧快照
             useEffect(() => {
                 if (overlay)
                     loadArtifacts();
@@ -862,19 +860,6 @@ window.__ModuleLoader__.load({
             /* 统一取元信息：树（我的资料）→ 全库（含 inbox）→ 产物台账/索引 */
             const metaFor = (p, abs) => (abs ? artifactsMeta[normPath(p)]
                 : (treeMeta[p] || allMeta[p] || artifactsMeta[normPath(p)])) || {};
-            /* 侧栏概览条：文件数 + 总占用（/metas 含 inbox 全库） */
-            const libSummary = useMemo(() => {
-                let count = 0;
-                let size = 0;
-                for (const key in allMeta) {
-                    const m = allMeta[key];
-                    if (!m)
-                        continue;
-                    count += 1;
-                    size += Number(m.size) || 0;
-                }
-                return { count, size };
-            }, [allMeta]);
             /* 收藏：跨全库聚合；不在 /tree 的路径（如 inbox 产物）也要能显示出来 */
             const favNodes = useMemo(() => {
                 const found = new Map();
@@ -896,7 +881,7 @@ window.__ModuleLoader__.load({
                 }
                 return out.sort((a, b) => (b.mtime || 0) - (a.mtime || 0));
             }, [tree, favorites, allMeta]);
-            /* 最近使用：我的资料（库内文件）与本地产物（会话原文件）都记录。
+            /* 最近使用：我的资料（库内文件）与会话产物（会话原文件）都记录。
                存 {path, abs}；旧格式是纯字符串数组，读取时迁移。 */
             const pushRecent = (path, abs) => setRecents(prev => {
                 const list = [{ path, abs: !!abs, t: Date.now() }, ...prev.filter(r => r.path !== path)].slice(0, 8);
@@ -1675,7 +1660,7 @@ window.__ModuleLoader__.load({
                     onClick: () => openFile(hit.path),
                 }, h('span', { className: 'wb-checkcol' }), h('span', { className: 'wb-col-name', style: { flexDirection: 'column', alignItems: 'flex-start', gap: 2 } }, h('span', { className: 'wb-filename clickable' }, hit.path + ':' + hit.lineNo), h('span', { className: 'wb-hit-line' }, hit.line)), h('span', { className: 'wb-col-actions' })));
             };
-            /* ── 本地产物弹层：按工作区 → 会话分组 ── */
+            /* ── 会话产物弹层：按工作区 → 会话分组 ── */
             const artifactGroups = useMemo(() => {
                 const apath = a => a.libPath || a.sourcePath || '';
                 let items = artifacts;
@@ -1769,31 +1754,13 @@ window.__ModuleLoader__.load({
                         row.scrollIntoView({ block: 'center', behavior: 'smooth' });
                 }));
             }, [overlay, focusIntent, artifacts]);
-            // 进入某个目录时把它的祖先链展开，侧栏树里能看见当前位置
-            useEffect(() => {
-                if (section !== 'files' || !cwd)
-                    return;
-                const parts = cwd.split('/');
-                setTreeOpen(prev => {
-                    const next = new Set(prev);
-                    let changed = false;
-                    for (let i = 1; i <= parts.length; i++) {
-                        const p = parts.slice(0, i).join('/');
-                        if (!next.has(p)) {
-                            next.add(p);
-                            changed = true;
-                        }
-                    }
-                    return changed ? next : prev;
-                });
-            }, [section, cwd]);
             const renderOverlay = () => {
                 if (!overlay)
                     return null;
                 const filterLabel = (TYPE_FILTERS.find(([v]) => v === oType) || TYPE_FILTERS[0])[1];
                 return h('div', { className: 'wb-overlay', ref: overlayRef }, 
                 /* 顶栏：左上角返回资料库 */
-                h('div', { className: 'wb-overlay-top' }, h('span', { className: 'wb-back-link', onClick: () => { setOverlay(false); setDrawer(null); } }, Icon.back(15), '返回资料库'), h('span', { className: 'wb-overlay-title' }, '本地产物'), artScanning && h('span', { className: 'wb-pill' }, '正在索引历史会话…')), 
+                h('div', { className: 'wb-overlay-top' }, h('span', { className: 'wb-back-link', onClick: () => { setOverlay(false); setDrawer(null); } }, Icon.back(15), '返回资料库'), h('span', { className: 'wb-overlay-title' }, '会话产物'), artScanning && h('span', { className: 'wb-pill' }, '正在索引历史会话…')),
                 /* 筛选区 */
                 h('div', { className: 'wb-toolbar' }, h('div', { className: 'wb-toolbar-left' }, h('div', { className: 'wb-search' }, Icon.search(14), h('input', {
                     value: oQuery,
@@ -2076,75 +2043,6 @@ window.__ModuleLoader__.load({
             };
             /* 新建菜单（侧栏顶部 / 我的资料区头共用，按锚点决定挂在谁下面） */
             const renderNewMenu = (anchor) => newMenuAt === anchor && h(React.Fragment, null, h('div', { className: 'wb-menu-mask', onClick: () => setNewMenuAt('') }), h('div', { className: 'wb-menu wb-menu-newside' }, h('div', { className: 'wb-menu-item', onClick: () => createNew('md') }, imgIcon('markdown', 15), '新建文档（.md）'), h('div', { className: 'wb-menu-item', onClick: () => createNew('csv') }, imgIcon('sheet', 15), '新建表格（.csv）'), h('div', { className: 'wb-menu-item', onClick: () => createNew('html') }, imgIcon('html', 15), '新建网页（.html）'), h('div', { className: 'wb-menu-item', onClick: () => createNew('docx') }, imgIcon('doc', 15), 'Word 文档（.docx）'), h('div', { className: 'wb-menu-item', onClick: () => createNew('xlsx') }, imgIcon('sheet', 15), 'Excel 表格（.xlsx）'), h('div', { className: 'wb-menu-item', onClick: () => createNew('pptx') }, imgIcon('slide', 15), 'PPT 演示（.pptx）'), h('div', { className: 'wb-menu-sep' }), h('div', { className: 'wb-menu-item', onClick: () => { setNewMenuAt(''); uploadInput.current && uploadInput.current.click(); } }, Icon.plus(15), '上传文件'), h('div', { className: 'wb-menu-item', onClick: () => { setNewMenuAt(''); importInput.current && importInput.current.click(); } }, Icon.inbox(15), '导入文件夹'), h('div', { className: 'wb-menu-item', onClick: () => { setNewMenuAt(''); setLinkForm({ name: '', url: '' }); setShowLink(true); } }, Icon.web(15), '添加链接'), h('div', { className: 'wb-menu-sep' }), h('div', { className: 'wb-menu-item', onClick: () => createNew('dir') }, imgIcon('folder', 15), '新建文件夹')));
-            /* 侧栏「我的资料」目录树：只列文件夹与文件，点目录进对应位置 */
-            const renderTree = () => {
-                if (treeLoading && !tree.length)
-                    return h('div', { className: 'wb-tree-skel' }, Array.from({ length: 6 }, (_, i) => h('div', { className: 'wb-tree-skel-row', key: i }, h('span', { className: 'wb-skel-block wb-tree-skel-ico' }), h('span', { className: 'wb-skel-block wb-tree-skel-name', style: { width: (48 + ((i * 17) % 38)) + '%' } }))));
-                if (!tree.length)
-                    return h('div', { className: 'wb-tree-empty' }, '还没有文件');
-                const rows = (nodes, depth) => nodes.map(n => {
-                    const isDir = n.kind === 'directory';
-                    const open = treeOpen.has(n.path);
-                    const active = isDir
-                        ? (section === 'files' && !file && !openPending && cwd === n.path)
-                        : (file && file.path === n.path);
-                    return h(React.Fragment, { key: n.path }, h('div', {
-                        className: 'wb-trow' + (depth > 0 ? ' lv' + Math.min(depth + 1, 3) : '') + (active ? ' sel' : ''),
-                        title: n.path,
-                        onClick: () => {
-                            if (!isDir) {
-                                openFile(n.path);
-                                return;
-                            }
-                            setOverlay(false);
-                            closeDetail();
-                            setSection('files');
-                            setQuery('');
-                            setSelected(new Set());
-                            setCwd(n.path);
-                            setTreeOpen(prev => {
-                                if (prev.has(n.path))
-                                    return prev;
-                                const next = new Set(prev);
-                                next.add(n.path);
-                                return next;
-                            });
-                        },
-                    }, isDir
-                        ? h('span', {
-                            className: 'wb-tchev' + (open ? ' open' : ''),
-                            onClick: e => {
-                                e.stopPropagation();
-                                setTreeOpen(prev => {
-                                    const next = new Set(prev);
-                                    if (next.has(n.path))
-                                        next.delete(n.path);
-                                    else
-                                        next.add(n.path);
-                                    return next;
-                                });
-                            },
-                        }, Icon.chevron(12))
-                        : h('span', { className: 'wb-tchev hidden' }), isDir ? Icon.folder(15) : fileIcon(n.name, 16), h('span', { className: 'wb-tname' }, n.name), h('span', {
-                        className: 'wb-tmore',
-                        title: '更多',
-                        role: 'button',
-                        tabIndex: 0,
-                        onClick: e => {
-                            e.stopPropagation();
-                            openMenu(e, { path: n.path, name: n.name, kind: isDir ? 'directory' : 'file' }, 'node');
-                        },
-                        onKeyDown: e => {
-                            if (e.key === 'Enter' || e.key === ' ') {
-                                e.preventDefault();
-                                e.stopPropagation();
-                                openMenu(e, { path: n.path, name: n.name, kind: isDir ? 'directory' : 'file' }, 'node');
-                            }
-                        },
-                    }, Icon.more(14))), isDir && open && Array.isArray(n.children) && n.children.length > 0 ? rows(n.children, depth + 1) : null);
-                });
-                return rows(tree, 0);
-            };
             return h('div', { className: 'wb-panel' + (narrow ? ' wb-mobile' : '') }, 
             /* 窄屏：菜单展开时铺一层遮罩，点一下收回 */
             narrow && !sideCollapsed ? h('div', { className: 'wb-side-backdrop', onClick: toggleSide }) : null, 
@@ -2159,29 +2057,7 @@ window.__ModuleLoader__.load({
             }, Icon.github(13), h('span', { className: 'wb-star' }, Icon.star(12))))), h('div', { className: 'wb-new-wrap' }, h('div', {
                 className: 'wb-nav-item' + (newMenuAt === 'top' ? ' active' : ''),
                 onClick: () => setNewMenuAt(at => at === 'top' ? '' : 'top'),
-            }, Icon.plus(15), h('span', { style: { flex: 1 } }, '新建'), h('span', { className: 'wb-chevron down' }, Icon.chevron(12))), renderNewMenu('top')), navItem('recent', '最近访问'), navItem('overlay', '本地产物'), navItem('pending', '待确认', pending.length, true), 
-            /* 我的资料区头：左侧箭头整棵列表展开/收起；标题只作说明，不可点 */
-            h('div', { className: 'wb-tree-head' }, h('span', {
-                className: 'wb-tree-toggle' + (treeCollapsed ? '' : ' open'),
-                title: treeCollapsed ? '展开我的资料' : '收起我的资料',
-                role: 'button',
-                tabIndex: 0,
-                onClick: () => setTreeCollapsed(v => !v),
-                onKeyDown: e => { if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    setTreeCollapsed(v => !v);
-                } },
-            }, Icon.chevron(12)), h('span', { className: 'wb-tree-title' }, '我的资料'), h('div', { className: 'wb-new-wrap wb-tree-newbtn' }, h('span', {
-                className: 'wb-tree-new' + (newMenuAt === 'tree' ? ' on' : ''),
-                title: '新建',
-                role: 'button',
-                tabIndex: 0,
-                onClick: () => setNewMenuAt(at => at === 'tree' ? '' : 'tree'),
-                onKeyDown: e => { if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    setNewMenuAt(at => at === 'tree' ? '' : 'tree');
-                } },
-            }, Icon.plus(14)), renderNewMenu('tree'))), h('div', { className: 'wb-tree-sec' + (treeCollapsed ? ' collapsed' : '') }, h('div', { className: 'wb-tree-wrap' }, h('div', { className: 'wb-tree' }, renderTree()))), h('div', { className: 'wb-tree-sum', title: cloudStat.configured ? syncDotTitle : undefined }, h('b', null, String(libSummary.count)), h('span', null, ' 个 · '), h('b', null, fmtSize(libSummary.size) || '0 B'), cloudStat.configured && h('span', { className: 'wb-tree-sync' }, h('span', { className: 'wb-sync-dot ' + syncDotClass }), syncLabel)), pins.length > 0 && h('div', {
+            }, Icon.plus(15), h('span', { style: { flex: 1 } }, '新建'), h('span', { className: 'wb-chevron down' }, Icon.chevron(12))), renderNewMenu('top')), navItem('recent', '最近访问'), navItem('overlay', '会话产物'), navItem('files', '我的资料'), navItem('pending', '待确认', pending.length, true), h('div', { className: 'wb-side-spacer' }), pins.length > 0 && h('div', {
                 className: 'wb-pins-hint clickable' + (pinDriftCount ? ' has-drift' : ''),
                 title: '查看固定引用：' + pins.map(p => p.relPath + (p.drifted ? '（引用后文件已变更）' : '')).join('\n'),
                 onClick: () => setShowPins(true),
@@ -2214,7 +2090,11 @@ window.__ModuleLoader__.load({
                 key: v,
                 className: 'wb-menu-item' + (typeFilter === v ? ' active' : ''),
                 onClick: () => { setTypeFilter(v); setShowFilter(false); },
-            }, label))))), h('label', { className: 'wb-fav-filter' + (favOnly ? ' on' : '') }, h('input', { type: 'checkbox', checked: favOnly, onChange: () => setFavOnly(v => !v) }), '仅看收藏')))), renderContent()), 
+            }, label))))), h('label', { className: 'wb-fav-filter' + (favOnly ? ' on' : '') }, h('input', { type: 'checkbox', checked: favOnly, onChange: () => setFavOnly(v => !v) }), '仅看收藏'))), section === 'files' && searchHits === null && h('div', { className: 'wb-new-wrap wb-content-new' }, h('button', {
+                type: 'button',
+                className: 'wb-mini-btn',
+                onClick: () => setNewMenuAt(at => at === 'content' ? '' : 'content'),
+            }, Icon.plus(14), '新建', h('span', { className: 'wb-chevron down' }, Icon.chevron(12))), renderNewMenu('content'))), renderContent()),
             /* 多选操作条 */
             selected.size > 0 && !detailOpen && h('div', { className: 'wb-selbar' }, h('span', { className: 'wb-selbar-count' }, '已选 ' + selected.size + ' 项'), section === 'recent' && recentTab === 'trash'
                 ? h(React.Fragment, null, h('button', { className: 'wb-mini-btn ok', onClick: () => runTrashBatch('restore') }, '恢复'), h('button', {
@@ -2367,10 +2247,14 @@ window.__ModuleLoader__.load({
       .wb-github:hover .wb-star svg { fill: currentColor; }
       .wb-new-wrap { position: relative; }
       .wb-menu.wb-menu-newside { position: absolute; top: calc(100% + 4px); left: 0; right: 0; }
+      .wb-content-new { margin-left: auto; flex: 0 0 auto; }
+      .wb-content-new > .wb-mini-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 14px; font-size: var(--wb-fs-2); }
+      .wb-content-new .wb-menu-newside { left: auto; right: 0; width: 190px; }
       .wb-nav-item { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 8px;
         font-size: var(--wb-fs-2); color: var(--wb-fg2); cursor: pointer; transition: background .12s, color .12s; }
       .wb-nav-item:hover { background: var(--wb-hover); color: var(--wb-fg); }
       .wb-nav-item.active { background: var(--wb-active); color: var(--wb-fg); font-weight: 600; }
+      .wb-sidemenu > .wb-side-spacer { flex: 1; min-height: 0; }
       .wb-icon-btn.wb-side-refresh { width: 20px; height: 20px; flex-shrink: 0; margin-right: -4px; }
       .wb-side-refresh.spinning svg { animation: wb-spin .8s linear infinite; }
       .wb-side-refresh.spinning { color: var(--wb-accent); }
@@ -2617,7 +2501,7 @@ window.__ModuleLoader__.load({
         border: 1px solid var(--wb-line); border-radius: 10px; box-shadow: var(--wb-shadow); }
       .wb-selbar-count { font-size: var(--wb-fs-2); color: var(--wb-fg2); }
 
-      /* 本地产物弹层（覆盖整页） */
+      /* 会话产物弹层（覆盖整页） */
       .wb-overlay { position: absolute; inset: 0; z-index: 30; display: flex; flex-direction: column;
         background: var(--wb-bg); animation: wb-fadein .15s ease; }
       @keyframes wb-fadein { from { opacity: 0 } to { opacity: 1 } }
@@ -2788,7 +2672,7 @@ window.__ModuleLoader__.load({
       .wb-pin-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
       .wb-pin-path { font-size: var(--wb-fs-3); color: var(--wb-fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .wb-pin-meta { font-size: var(--wb-fs-4); color: var(--wb-dim); }
-      /* 本地产物弹层顶部的会话汇总条 */
+      /* 会话产物弹层顶部的会话汇总条 */
       .wb-snap { display: flex; align-items: center; gap: 8px; margin: 0 24px 10px; padding: 7px 12px;
         border: 1px solid var(--wb-line); background: var(--wb-bg-sub); border-radius: 8px;
         font-size: var(--wb-fs-3); color: var(--wb-fg2); flex-shrink: 0; }
@@ -2965,7 +2849,7 @@ window.__ModuleLoader__.load({
             return n.kind === 'relocated' ? '已归位到资料库 · ' + n.libPath : '已保存到资料库 · ' + n.libPath;
         }
         /* ── 会话产物：顶部视图 tab + 右侧栏页签（共用一份数据）──
-           内容与资料库「本地产物」同源（GET /artifacts），按当前会话过滤；
+           内容与资料库「会话产物」同源（GET /artifacts），按当前会话过滤；
            点文件用宿主内置预览（sidebarRight.openResource）打开，表格/PDF/Office 都走宿主渲染器。 */
         const SESSION_TAB_KIND = 'wb-session-artifacts';
         const SESSION_TAB_ID = 'dsh-library/session-artifacts';
@@ -3176,7 +3060,7 @@ window.__ModuleLoader__.load({
             }, state === 'done' ? Icon.check(14) : Icon.pin(14));
         }
         /* 右侧会话面板「会话产物」概览（conversation.session.panel.section）：
-           只放最近几条 + 总数，点「查看全部」跳资料库「本地产物」并定位本会话。 */
+           只放最近几条 + 总数，点「查看全部」跳资料库「会话产物」并定位本会话。 */
         function SessionPanelArtifactsSection({ openAll, dismissOverlay, ...props }) {
             const sessionId = props.sessionId;
             const { items, phase } = useSessionArtifacts(sessionId);
@@ -3456,7 +3340,7 @@ window.__ModuleLoader__.load({
                     reload();
                 } },
             }, Icon.refresh(15)), h('span', {
-                className: 'wb-icon-btn', title: '在资料库「本地产物」中查看', role: 'button', tabIndex: 0,
+                className: 'wb-icon-btn', title: '在资料库「会话产物」中查看', role: 'button', tabIndex: 0,
                 onClick: () => { try {
                     props.openLibrary(sessionId);
                 }
@@ -3599,7 +3483,7 @@ window.__ModuleLoader__.load({
                 key: item.key,
                 role: 'button',
                 tabIndex: item.leaving ? -1 : 0,
-                title: '打开资料库 · 本地产物并定位到该会话',
+                title: '打开资料库 · 会话产物并定位到该会话',
                 className: 'wb-notice-card' + (item.leaving ? ' wb-notice-leaving' : ''),
                 onClick: () => openItem(item),
                 onKeyDown: (e) => {
@@ -3820,7 +3704,7 @@ window.__ModuleLoader__.load({
                 }
             }
             /* 布局服务：selectPanel 把主面板切到资料库（Plugins 页同一入口）。
-               宿主没有该服务时气泡点击退化为「只打开本地产物」，不影响其余功能。 */
+               宿主没有该服务时气泡点击退化为「只打开会话产物」，不影响其余功能。 */
             let uiLayout;
             try {
                 uiLayout = typeof ctx.get === 'function' ? ctx.get('layout') : undefined;
@@ -3888,7 +3772,7 @@ window.__ModuleLoader__.load({
             /* 「已编辑 N 个文件」卡片行：无官方 slot，走 DOM 注入 */
             if (typeof document !== 'undefined' && document.body)
                 startChangedFilesInjector();
-            /* 右侧栏页签：顶部 tab 条的引导页新增「会话产物」入口；页签内容与资料库「本地产物」
+            /* 右侧栏页签：顶部 tab 条的引导页新增「会话产物」入口；页签内容与资料库「会话产物」
                同源，点文件交给宿主内置预览（表格 / PDF / Office 都走宿主的渲染器）。 */
             if (typeof ctx.inject === 'function') {
                 ctx.inject(['sidebarRightTabs', 'sidebarRight'], (sctx) => {
