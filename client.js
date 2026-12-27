@@ -1760,7 +1760,7 @@ window.__ModuleLoader__.load({
                 const filterLabel = (TYPE_FILTERS.find(([v]) => v === oType) || TYPE_FILTERS[0])[1];
                 return h('div', { className: 'wb-overlay', ref: overlayRef }, 
                 /* 顶栏：左上角返回资料库 */
-                h('div', { className: 'wb-overlay-top' }, h('span', { className: 'wb-back-link', onClick: () => { setOverlay(false); setDrawer(null); } }, Icon.back(15), '返回资料库'), h('span', { className: 'wb-overlay-title' }, '会话产物'), artScanning && h('span', { className: 'wb-pill' }, '正在索引历史会话…')),
+                h('div', { className: 'wb-overlay-top' }, h('span', { className: 'wb-back-link', onClick: () => { setOverlay(false); setDrawer(null); } }, Icon.back(15), '返回资料库'), h('span', { className: 'wb-overlay-title' }, '会话产物'), artScanning && h('span', { className: 'wb-pill' }, '正在索引历史会话…')), 
                 /* 筛选区 */
                 h('div', { className: 'wb-toolbar' }, h('div', { className: 'wb-toolbar-left' }, h('div', { className: 'wb-search' }, Icon.search(14), h('input', {
                     value: oQuery,
@@ -2094,7 +2094,7 @@ window.__ModuleLoader__.load({
                 type: 'button',
                 className: 'wb-mini-btn',
                 onClick: () => setNewMenuAt(at => at === 'content' ? '' : 'content'),
-            }, Icon.plus(14), '新建', h('span', { className: 'wb-chevron down' }, Icon.chevron(12))), renderNewMenu('content'))), renderContent()),
+            }, Icon.plus(14), '新建', h('span', { className: 'wb-chevron down' }, Icon.chevron(12))), renderNewMenu('content'))), renderContent()), 
             /* 多选操作条 */
             selected.size > 0 && !detailOpen && h('div', { className: 'wb-selbar' }, h('span', { className: 'wb-selbar-count' }, '已选 ' + selected.size + ' 项'), section === 'recent' && recentTab === 'trash'
                 ? h(React.Fragment, null, h('button', { className: 'wb-mini-btn ok', onClick: () => runTrashBatch('restore') }, '恢复'), h('button', {
@@ -2740,7 +2740,8 @@ window.__ModuleLoader__.load({
       /* 顶部「会话产物」视图页：与对话正文同列宽/字体，整列透明底 */
       .wb-stab-viewwrap { flex: 1; min-height: 0; display: flex; flex-direction: column;
         width: 100%; padding: 16px calc(var(--dsh-composer-side-clearance, 16px) + 16px); overflow: hidden; }
-      .wb-stab--view { width: 100%; max-width: var(--dsh-chat-content-width, 748px); margin: 0 auto;
+      /* 列宽跟随宿主正文轴；变量缺失的异常场景兜底 880px（0.4 新轴上限），保持居中栏形态 */
+      .wb-stab--view { width: 100%; max-width: var(--dsh-chat-content-width, 880px); margin: 0 auto;
         background: transparent; }
       .wb-stab--view .wb-stab-head { padding: 0 2px 12px; }
       .wb-stab--view .wb-stab-list { padding: 0 2px 12px; }

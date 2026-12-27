@@ -2946,7 +2946,8 @@
       /* 顶部「会话产物」视图页：与对话正文同列宽/字体，整列透明底 */
       .wb-stab-viewwrap { flex: 1; min-height: 0; display: flex; flex-direction: column;
         width: 100%; padding: 16px calc(var(--dsh-composer-side-clearance, 16px) + 16px); overflow: hidden; }
-      .wb-stab--view { width: 100%; max-width: var(--dsh-chat-content-width, 748px); margin: 0 auto;
+      /* 列宽跟随宿主正文轴；变量缺失的异常场景兜底 880px（0.4 新轴上限），保持居中栏形态 */
+      .wb-stab--view { width: 100%; max-width: var(--dsh-chat-content-width, 880px); margin: 0 auto;
         background: transparent; }
       .wb-stab--view .wb-stab-head { padding: 0 2px 12px; }
       .wb-stab--view .wb-stab-list { padding: 0 2px 12px; }
