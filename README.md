@@ -8,8 +8,8 @@ Agent 原生产物空间：让 Agent 产出的文件不再散落在各会话工�
 
 ## 功能
 
-- **分级写入**：Agent 新建文件免确认自动落盘；修改库内已有文件先进入持久化「待确认」队列，你在面板里接受后才覆盖原文（拒绝的内容留档可找回）
-- **自动归位**：Agent 写到库外的产出，按可配置规则归位一份副本（按会话 / 工作区匹配，默认 `inbox/`，在面板「自动归位」里编辑）；重名自动加时间戳，不覆盖旧文件
+- **分级写入**：Agent 新建文件免确认自动落盘；修改库内已有文件先进入持久化「待确认」队列，面板展示原文与候选的行级 diff，可填写拒绝理由；原文件审阅期间发生变化时阻止旧候选覆盖
+- **自动归位**：Agent 写到库外的产出，按可配置规则归位一份副本（按内容关键词 / 文件名 / 文件类型 / 会话 / 工作区匹配，默认 `inbox/`，在面板「自动归位」里编辑）；重名自动加时间戳，不覆盖旧文件
 - **固定修订引用**：Agent 首次读取库内文件时固定该时刻版本；文件随后被修改，Agent 读到的仍是固定版本并收到漂移提示，面板可一键释放；会话结束超过保留期（默认 7 天）的固定引用自动释放
 - **本地产物视图**：按「工作区 → 会话 → 文件」三级汇总所有 Agent 产出，点文件右侧抽屉直接预览
 - **产物气泡**：任一会话产生文件时右下角弹出气泡（按格式显示文件图标），几秒后自动消失；点气泡跳到「本地产物」并定位到对应会话
@@ -34,6 +34,46 @@ Agent 原生产物空间：让 Agent 产出的文件不再散落在各会话工�
 - `tools/pre-execute` / `tools/post-execute` 两个 waterfall 挂点做写入分级与归位，只作用于 write / edit / read 类**工具调用**
 - 文件本体是普通文件，直存库目录；插件自己的元数据收在 `library/.dsh-library/`
 - 本地产物通过解析 DSH 会话日志（`~/.dsh/sessions`）按 mtime 增量索引，不需要 Agent 上报
+
+## 插件与 PTC 接口
+
+其他 Cordis 插件可注入 `dsh-library.query`，进行只读结构化查询。所有路径均为库内相对路径；查询不返回完整正文。
+
+```js
+export const inject = ['dsh-library.query']
+
+export async function apply(ctx) {
+  const result = await ctx['dsh-library.query'].search({
+    dir: 'reports',
+    namePattern: '*.md',
+    limit: 50,
+  })
+  const summary = await ctx['dsh-library.query'].getSummary('reports/周报.md', {
+    headLines: 40,
+  })
+}
+```
+
+PTC 程序使用显式工具，不直接访问 Cordis 上下文：
+
+```js
+const result = await tools.library_search({ dir: 'reports', namePattern: '*.md' })
+const summary = await tools.library_get_summary({ path: 'reports/周报.md', headLines: 40 })
+```
+
+归位分类器通过 `dsh-library.classify` 注册。`priority` 数值越小越先执行，内置规则为 100；注册时传入消费插件自己的 `ctx`，卸载即自动注销。
+
+```js
+export const inject = ['dsh-library.classify']
+
+export function apply(ctx) {
+  ctx['dsh-library.classify'].register(ctx, {
+    name: 'weekly-report',
+    priority: 50,
+    classify: async file => file.contentSample?.includes('周报') ? 'reports/weekly' : null,
+  })
+}
+```
 
 ## 安装
 

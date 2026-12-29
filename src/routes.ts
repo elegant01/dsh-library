@@ -644,14 +644,22 @@ export function registerRoutes(ctx: WebContext): void {
             }
 
             if (route === '/pending/resolve' && req.method === 'POST') {
-              const body = JSON.parse(await readBody(req)) as { id?: string; action?: string }
+              const body = JSON.parse(await readBody(req)) as { id?: string; action?: string; reason?: string }
               if (typeof body.id !== 'string' || (body.action !== 'accept' && body.action !== 'reject')) {
                 sendJson(res, 400, { error: '参数错误' })
                 return
               }
-              const ok = await resolvePending(body.id, body.action)
-              if (!ok) {
+              const result = await resolvePending(body.id, body.action, typeof body.reason === 'string' ? body.reason : '')
+              if (result.kind === 'not-found') {
                 sendJson(res, 404, { error: '没有找到这条待确认修改' })
+                return
+              }
+              if (result.kind === 'busy') {
+                sendJson(res, 409, { error: '这条修改正在落盘，请稍后刷新', items: await listPending() })
+                return
+              }
+              if (result.kind === 'conflict') {
+                sendJson(res, 409, { error: '原文件在审阅期间已变化，已阻止旧候选覆盖', items: await listPending() })
                 return
               }
               sendJson(res, 200, { ok: true, items: await listPending() })

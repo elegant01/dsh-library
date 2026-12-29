@@ -1,6 +1,6 @@
 name: CI
 
-# PR 与 main 推送时的检查：类型检查 + 构建 + client 语法 + npm 包内容。
+# PR 与 main 推送时的检查：行为测试 + 类型检查 + 构建 + client 语法 + npm 包内容。
 on:
   push:
     branches: [main]
@@ -18,6 +18,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+      - run: npm test
       - name: Check client bundle syntax
         run: node --check client.js
       - name: Verify committed bundles are up to date

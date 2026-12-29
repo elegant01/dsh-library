@@ -12,7 +12,7 @@
  * 初始化"原地收编"：只补建缺失内容，绝不移动/改写已有文件。
  */
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { INTRO_FILES } from './intro.js'
@@ -50,7 +50,6 @@ export function inLibrary(relativePath: string): string {
 
 /** 判断绝对路径是否落在库内。 */
 export function isInsideLibrary(absolutePath: string): boolean {
-  const norm = absolutePath.replaceAll('\\', '/')
-  const root = LIBRARY_ROOT.replaceAll('\\', '/')
-  return norm.startsWith(root.endsWith('/') ? root : root + '/')
+  const rel = relative(resolve(LIBRARY_ROOT), resolve(absolutePath))
+  return rel !== '' && rel !== '..' && !rel.startsWith('..' + sep) && !isAbsolute(rel)
 }

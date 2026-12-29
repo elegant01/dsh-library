@@ -5,7 +5,7 @@
  * 只存内存 ring buffer：重启即清，不落盘、不上云。
  */
 
-export type FileNoticeKind = 'relocated' | 'saved'
+export type FileNoticeKind = 'relocated' | 'saved' | 'failed'
 
 export interface FileNotice {
   /** 自增序号（宿主每次启动从 1 开始），客户端按它增量拉取。 */
@@ -20,6 +20,7 @@ export interface FileNotice {
   sourcePath?: string
   sessionId?: string
   sessionTitle?: string
+  message?: string
 }
 
 const MAX_NOTICES = 50

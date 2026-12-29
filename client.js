@@ -21,8 +21,12 @@ window.__ModuleLoader__.load({
         async function api(path, options = {}) {
             const res = await fetch(API + path, options);
             const body = await res.json();
-            if (!res.ok)
-                throw new Error(body.error || ('HTTP ' + res.status));
+            if (!res.ok) {
+                const error = new Error(body.error || ('HTTP ' + res.status));
+                error.status = res.status;
+                error.body = body;
+                throw error;
+            }
             return body;
         }
         const post = (path, payload) => api(path, {
@@ -417,6 +421,51 @@ window.__ModuleLoader__.load({
             pending: null,
             listeners: new Set(),
         };
+        function lineDiff(before, after) {
+            const a = String(before || '').split('\n');
+            const b = String(after || '').split('\n');
+            if (a.length + b.length > 4000 || a.length * b.length > 1000000)
+                return null;
+            const width = b.length + 1;
+            const lcs = new Uint32Array((a.length + 1) * width);
+            for (let i = a.length - 1; i >= 0; i--) {
+                for (let j = b.length - 1; j >= 0; j--) {
+                    lcs[i * width + j] = a[i] === b[j]
+                        ? lcs[(i + 1) * width + j + 1] + 1
+                        : Math.max(lcs[(i + 1) * width + j], lcs[i * width + j + 1]);
+                }
+            }
+            const rows = [];
+            let i = 0;
+            let j = 0;
+            while (i < a.length || j < b.length) {
+                if (i < a.length && j < b.length && a[i] === b[j]) {
+                    rows.push({ kind: 'same', before: i + 1, after: j + 1, text: a[i] });
+                    i++;
+                    j++;
+                }
+                else if (j < b.length && (i === a.length || lcs[i * width + j + 1] >= lcs[(i + 1) * width + j])) {
+                    rows.push({ kind: 'add', after: j + 1, text: b[j] });
+                    j++;
+                }
+                else {
+                    rows.push({ kind: 'del', before: i + 1, text: a[i] });
+                    i++;
+                }
+            }
+            return rows;
+        }
+        function PendingDiff({ before, after }) {
+            const rows = useMemo(() => lineDiff(before, after), [before, after]);
+            if (!rows)
+                return h('div', { className: 'wb-pending-large' }, h('div', { className: 'wb-auto-note' }, '文件较大，无法安全计算行级 diff；请对照以下完整版本'), h('div', { className: 'wb-pending-columns' }, h('pre', null, before || ''), h('pre', null, after || '')));
+            const added = rows.filter(row => row.kind === 'add').length;
+            const removed = rows.filter(row => row.kind === 'del').length;
+            return h('div', { className: 'wb-pending-diff' }, h('div', { className: 'wb-pending-diff-stat' }, '基准版本 → 候选版本 · +' + added + ' / −' + removed), h('div', { className: 'wb-pending-diff-lines' }, rows.map((row, index) => h('div', {
+                key: index,
+                className: 'wb-diff-line ' + row.kind,
+            }, h('span', { className: 'wb-diff-no' }, row.before || ''), h('span', { className: 'wb-diff-no' }, row.after || ''), h('span', { className: 'wb-diff-sign' }, row.kind === 'add' ? '+' : row.kind === 'del' ? '−' : ' '), h('span', { className: 'wb-diff-text' }, row.text || ' ')))));
+        }
         /* ── 表格预览：对齐宿主文档预览（FortuneSheet）的网格 / 公式栏 / 底部页签 ── */
         const SHEET_ROWNUM_W = 46;
         const SHEET_DEFAULT_COL = 73;
@@ -538,6 +587,8 @@ window.__ModuleLoader__.load({
             const [cwd, setCwd] = useState('');
             const [file, setFile] = useState(null); // 内容区打开的文件
             const [openPending, setOpenPending] = useState(null);
+            const [rejectReason, setRejectReason] = useState('');
+            const [pendingBusy, setPendingBusy] = useState(false);
             const [drawer, setDrawer] = useState(null); // 弹层右侧抽屉 { path, kind, text }
             const [title, setTitle] = useState('');
             const [draft, setDraft] = useState('');
@@ -670,6 +721,7 @@ window.__ModuleLoader__.load({
                 loadTrash();
             }, [loadArtifacts, loadTrash]);
             useEffect(() => { refresh(); }, [refresh]);
+            useEffect(() => { setRejectReason(''); }, [openPending?.id]);
             /* 插件版本号由 host 读 package.json 提供，避免客户端写死 */
             useEffect(() => {
                 api('/version').then(b => setPluginVersion(b.version || '')).catch(() => { });
@@ -1333,22 +1385,37 @@ window.__ModuleLoader__.load({
                 setAutoStatus('');
                 try {
                     const b = await api('/config');
-                    setAutoRules((b.placement?.rules || []).map(r => ({ ws: r.ws || '', session: r.session || '', dir: r.dir || '' })));
+                    setAutoRules((b.placement?.rules || []).map(r => ({
+                        ws: r.ws || '', session: r.session || '', namePattern: r.namePattern || '',
+                        mimeType: r.mimeType || '', contentContains: r.contentContains || '', dir: r.dir || '',
+                    })));
                     setPinDays(typeof b.pinRetentionDays === 'number' ? b.pinRetentionDays : 7);
                 }
                 catch (e) {
                     setAutoStatus('读取失败：' + e.message);
                 }
             };
-            const addAutoRule = () => setAutoRules(rules => [...rules, { ws: '', session: '', dir: '' }]);
+            const addAutoRule = () => setAutoRules(rules => [...rules, { ws: '', session: '', namePattern: '', mimeType: '', contentContains: '', dir: '' }]);
             const updateAutoRule = (idx, patch) => setAutoRules(rules => rules.map((r, i) => i === idx ? { ...r, ...patch } : r));
+            const moveAutoRule = (idx, delta) => setAutoRules(rules => {
+                const next = [...rules];
+                const target = idx + delta;
+                if (target < 0 || target >= next.length)
+                    return next;
+                [next[idx], next[target]] = [next[target], next[idx]];
+                return next;
+            });
             const removeAutoRule = (idx) => setAutoRules(rules => rules.filter((_, i) => i !== idx));
             const saveAutomation = async () => {
                 const rules = autoRules
-                    .map(r => ({ ws: (r.ws || '').trim(), session: (r.session || '').trim(), dir: (r.dir || '').trim() }))
-                    .filter(r => r.dir && (r.ws || r.session));
+                    .map(r => ({
+                    ws: (r.ws || '').trim(), session: (r.session || '').trim(),
+                    namePattern: (r.namePattern || '').trim(), mimeType: (r.mimeType || '').trim(),
+                    contentContains: (r.contentContains || '').trim(), dir: (r.dir || '').trim(),
+                }))
+                    .filter(r => r.dir && (r.ws || r.session || r.namePattern || r.mimeType || r.contentContains));
                 if (rules.length !== autoRules.filter(r => (r.dir || '').trim()).length) {
-                    setAutoStatus('每条规则都要有目标目录，并填工作区或会话');
+                    setAutoStatus('每条规则都要有目标目录，并至少填一个匹配条件');
                     return;
                 }
                 const days = Number(pinDays);
@@ -1360,7 +1427,10 @@ window.__ModuleLoader__.load({
                 setAutoStatus('');
                 try {
                     const b = await post('/config', { rules, pinRetentionDays: Math.round(days) });
-                    setAutoRules((b.placement?.rules || []).map(r => ({ ws: r.ws || '', session: r.session || '', dir: r.dir || '' })));
+                    setAutoRules((b.placement?.rules || []).map(r => ({
+                        ws: r.ws || '', session: r.session || '', namePattern: r.namePattern || '',
+                        mimeType: r.mimeType || '', contentContains: r.contentContains || '', dir: r.dir || '',
+                    })));
                     setPinDays(typeof b.pinRetentionDays === 'number' ? b.pinRetentionDays : days);
                     setShowAuto(false);
                     refresh();
@@ -1374,16 +1444,29 @@ window.__ModuleLoader__.load({
                     setAutoBusy(false);
                 }
             };
-            const resolvePending = async (id, action) => {
+            const resolvePending = async (id, action, reason = '') => {
+                if (pendingBusy)
+                    return;
+                setPendingBusy(true);
                 try {
-                    const b = await post('/pending/resolve', { id, action });
+                    const b = await post('/pending/resolve', { id, action, reason });
                     setPending(b.items || []);
                     refresh();
                     setOpenPending(null);
+                    setRejectReason('');
                     say(action === 'accept' ? '已接受并写入原文件' : '已拒绝（内容留档可找回）');
                 }
                 catch (e) {
+                    if (e.status === 409 && e.body?.items) {
+                        setPending(e.body.items);
+                        const current = e.body.items.find(item => item.id === id);
+                        if (current)
+                            setOpenPending(current);
+                    }
                     say('操作失败：' + e.message);
+                }
+                finally {
+                    setPendingBusy(false);
                 }
             };
             const releasePin = async (relPath) => {
@@ -1646,7 +1729,7 @@ window.__ModuleLoader__.load({
                         className: 'wb-row',
                         onClick: () => setOpenPending(p),
                         onContextMenu: e => openMenu(e, p, 'pending'),
-                    }, h('span', { className: 'wb-checkcol' }), h('span', { className: 'wb-col-name' }, fileIcon(name || 'x.md', 20), h('span', { className: 'wb-filename clickable' }, name), h('span', { className: 'wb-tag warn' }, p.tool === 'edit' ? '修改' : '覆盖')), h('span', { className: 'wb-col wb-col-type' }, typeLabel(name || '')), h('span', { className: 'wb-col wb-col-author' }, 'Agent'), h('span', { className: 'wb-col wb-col-time' }, fmtTime(Date.parse(p.createdAt) || 0)), h('span', { className: 'wb-col wb-col-size' }), h('span', { className: 'wb-col-actions wb-row-actions-visible' }, h('button', { className: 'wb-mini-btn ok', onClick: e => { e.stopPropagation(); resolvePending(p.id, 'accept'); } }, '接受'), h('button', { className: 'wb-mini-btn', onClick: e => { e.stopPropagation(); resolvePending(p.id, 'reject'); } }, '拒绝')));
+                    }, h('span', { className: 'wb-checkcol' }), h('span', { className: 'wb-col-name' }, fileIcon(name || 'x.md', 20), h('span', { className: 'wb-filename clickable' }, name), h('span', { className: 'wb-tag warn' }, p.status === 'conflicted' ? '已冲突' : p.status === 'accepting' ? '写入中' : p.tool === 'edit' ? '修改' : '覆盖')), h('span', { className: 'wb-col wb-col-type' }, typeLabel(name || '')), h('span', { className: 'wb-col wb-col-author' }, 'Agent'), h('span', { className: 'wb-col wb-col-time' }, fmtTime(Date.parse(p.createdAt) || 0)), h('span', { className: 'wb-col wb-col-size' }), h('span', { className: 'wb-col-actions wb-row-actions-visible' }, h('button', { className: 'wb-mini-btn ok', disabled: pendingBusy || p.status === 'conflicted' || p.status === 'accepting', onClick: e => { e.stopPropagation(); resolvePending(p.id, 'accept'); } }, '接受'), h('button', { className: 'wb-mini-btn', disabled: pendingBusy || p.status === 'accepting', onClick: e => { e.stopPropagation(); resolvePending(p.id, 'reject'); } }, '拒绝')));
                 });
             };
             /* ── 搜索结果 ── */
@@ -1897,9 +1980,15 @@ window.__ModuleLoader__.load({
                 if (openPending) {
                     const p = openPending;
                     const name = (p.targetPath || '').split(/[\\/]/).pop();
-                    return h('div', { className: 'wb-detail' }, h('div', { className: 'wb-detail-bar' }, h('span', { className: 'wb-icon-btn', onClick: () => setOpenPending(null), title: '返回' }, Icon.back(16)), h('span', { className: 'wb-crumb' }, '待确认', ' / ', name), h('span', { style: { flex: 1 } }), h('button', { className: 'wb-mini-btn', onClick: () => resolvePending(p.id, 'reject') }, '拒绝'), h('button', { className: 'wb-mini-btn ok', onClick: () => resolvePending(p.id, 'accept') }, '接受写入')), h('div', { className: 'wb-detail-title-row' }, h('span', { className: 'wb-detail-title' }, name), h('span', { className: 'wb-tag warn' }, (p.tool === 'edit' ? '修改' : '覆盖') + ' · 待确认')), h('div', { className: 'wb-detail-body wb-md', style: { padding: '20px 32px', overflowY: 'auto' } }, p.summary
-                        ? h('div', { dangerouslySetInnerHTML: { __html: mdToHtml(p.summary) } })
-                        : h('pre', null, p.content || '')));
+                    const conflicted = p.status === 'conflicted';
+                    const accepting = p.status === 'accepting';
+                    return h('div', { className: 'wb-detail' }, h('div', { className: 'wb-detail-bar' }, h('span', { className: 'wb-icon-btn', onClick: () => setOpenPending(null), title: '返回' }, Icon.back(16)), h('span', { className: 'wb-crumb' }, '待确认', ' / ', name), h('span', { style: { flex: 1 } }), h('button', { className: 'wb-mini-btn', disabled: pendingBusy || accepting, onClick: () => resolvePending(p.id, 'reject', rejectReason) }, '拒绝'), h('button', { className: 'wb-mini-btn ok', disabled: pendingBusy || conflicted || accepting, onClick: () => resolvePending(p.id, 'accept') }, '接受写入')), h('div', { className: 'wb-detail-title-row' }, h('span', { className: 'wb-detail-title' }, name), h('span', { className: 'wb-tag warn' }, conflicted ? '版本冲突' : accepting ? '正在写入' : (p.tool === 'edit' ? '修改' : '覆盖') + ' · 待确认')), h('div', { className: 'wb-detail-body wb-pending-review' }, conflicted && h('div', { className: 'wb-pending-conflict' }, '原文件在审阅期间已变化，已禁止旧候选覆盖。请让 Agent 基于最新文件重新提交。'), h(PendingDiff, { before: p.baseContent || '', after: p.candidateContent ?? p.content ?? '' }), h('input', {
+                        className: 'wb-modal-input wb-reject-reason',
+                        value: rejectReason,
+                        disabled: pendingBusy,
+                        placeholder: '拒绝理由（可选，将反馈给当前会话的 Agent）',
+                        onChange: e => setRejectReason(e.target.value),
+                    })));
                 }
                 if (!file)
                     return null;
@@ -2115,19 +2204,28 @@ window.__ModuleLoader__.load({
                 onChange: e => setLinkForm(f => ({ ...f, url: e.target.value })),
                 onKeyDown: e => { if (e.key === 'Enter')
                     addLink(); },
-            }), h('div', { className: 'wb-modal-actions' }, h('button', { className: 'wb-mini-btn', onClick: () => setShowLink(false) }, '取消'), h('button', { className: 'wb-mini-btn ok', onClick: addLink }, '添加')))), showAuto && h('div', { className: 'wb-modal-mask', onClick: () => setShowAuto(false) }, h('div', { className: 'wb-modal wide wb-modal-auto', onClick: e => e.stopPropagation() }, h('div', { className: 'wb-modal-title' }, '自动归位'), h('div', { className: 'wb-modal-sub' }, 'Agent 在库外新建的文件按规则归位；未匹配的统一收进 inbox/。'), h('div', { className: 'wb-auto-section' }, '归位规则'), autoRules.length === 0 && h('div', { className: 'wb-auto-note' }, '还没有规则，所有库外产物都会收进 inbox/'), autoRules.map((rule, i) => h('div', { className: 'wb-rule-row', key: i }, h('input', {
-                className: 'wb-modal-input', value: rule.ws, placeholder: '工作区名（可空）',
-                onChange: e => updateAutoRule(i, { ws: e.target.value }),
-            }), h('input', {
+            }), h('div', { className: 'wb-modal-actions' }, h('button', { className: 'wb-mini-btn', onClick: () => setShowLink(false) }, '取消'), h('button', { className: 'wb-mini-btn ok', onClick: addLink }, '添加')))), showAuto && h('div', { className: 'wb-modal-mask', onClick: () => setShowAuto(false) }, h('div', { className: 'wb-modal wide wb-modal-auto', onClick: e => e.stopPropagation() }, h('div', { className: 'wb-modal-title' }, '自动归位'), h('div', { className: 'wb-modal-sub' }, 'Agent 在库外新建的文件按规则归位；未匹配的统一收进 inbox/。'), h('div', { className: 'wb-auto-section' }, '归位规则'), autoRules.length === 0 && h('div', { className: 'wb-auto-note' }, '还没有规则，所有库外产物都会收进 inbox/'), autoRules.map((rule, i) => h('div', { className: 'wb-rule-item', key: i }, h('div', { className: 'wb-rule-row' }, h('input', {
                 className: 'wb-modal-input', value: rule.session, placeholder: '会话 id 前缀（可空）',
                 onChange: e => updateAutoRule(i, { session: e.target.value }),
             }), h('input', {
-                className: 'wb-modal-input', value: rule.dir, placeholder: '归位到，如 projects/周报',
+                className: 'wb-modal-input', value: rule.ws, placeholder: '工作区名（可空）',
+                onChange: e => updateAutoRule(i, { ws: e.target.value }),
+            }), h('input', {
+                className: 'wb-modal-input', value: rule.dir, placeholder: '归位到，如 reports/weekly',
                 onChange: e => updateAutoRule(i, { dir: e.target.value }),
-            }), h('span', {
+            }), h('button', { className: 'wb-mini-btn', disabled: i === 0, title: '上移', onClick: () => moveAutoRule(i, -1) }, '↑'), h('button', { className: 'wb-mini-btn', disabled: i === autoRules.length - 1, title: '下移', onClick: () => moveAutoRule(i, 1) }, '↓'), h('span', {
                 className: 'wb-icon-btn danger', title: '删除这条规则', role: 'button',
                 onClick: () => removeAutoRule(i),
-            }, Icon.x(14)))), h('button', { className: 'wb-mini-btn wb-auto-add', onClick: addAutoRule }, '＋ 添加规则'), h('div', { className: 'wb-auto-section' }, '自动清理'), h('div', { className: 'wb-field' }, h('span', { className: 'wb-field-label', style: { width: 60 } }, 'pin 保留'), h('input', {
+            }, Icon.x(14))), h('div', { className: 'wb-rule-row' }, h('input', {
+                className: 'wb-modal-input', value: rule.namePattern, placeholder: '文件名，如 *.md（可空）',
+                onChange: e => updateAutoRule(i, { namePattern: e.target.value }),
+            }), h('input', {
+                className: 'wb-modal-input', value: rule.mimeType, placeholder: '类型，如 text/*（可空）',
+                onChange: e => updateAutoRule(i, { mimeType: e.target.value }),
+            }), h('input', {
+                className: 'wb-modal-input', value: rule.contentContains, placeholder: '内容包含，如 周报（可空）',
+                onChange: e => updateAutoRule(i, { contentContains: e.target.value }),
+            })))), h('button', { className: 'wb-mini-btn wb-auto-add', onClick: addAutoRule }, '＋ 添加规则'), h('div', { className: 'wb-auto-section' }, '自动清理'), h('div', { className: 'wb-field' }, h('span', { className: 'wb-field-label', style: { width: 60 } }, 'pin 保留'), h('input', {
                 className: 'wb-modal-input', type: 'number', min: 1, max: 365, value: pinDays,
                 onChange: e => setPinDays(e.target.value),
             }), h('span', { className: 'wb-auto-note' }, '天（会话结束后超过该天数自动释放固定引用）')), h('div', { className: 'wb-auto-note' }, '回收站：删除满 30 天的条目自动彻底删除'), autoStatus && h('div', { className: 'wb-cloud-status' }, autoStatus), h('div', { className: 'wb-modal-actions' }, h('button', { className: 'wb-mini-btn', onClick: () => setShowAuto(false) }, '取消'), h('button', { className: 'wb-mini-btn ok', disabled: autoBusy, onClick: saveAutomation }, '保存')))), 
@@ -2566,6 +2664,23 @@ window.__ModuleLoader__.load({
       .wb-detail-title { flex: 1; min-width: 0; border: 0; outline: none; background: transparent;
         color: var(--wb-fg); font-size: calc(var(--wb-fs) + 8px); font-weight: 600; padding: 2px 0; font-family: inherit; }
       .wb-detail-body { flex: 1; min-height: 0; display: flex; }
+      .wb-pending-review { flex-direction: column; overflow: auto; padding: 12px 16px 16px; gap: 10px; }
+      .wb-pending-conflict { color: var(--wb-danger); font-size: var(--wb-fs-2); }
+      .wb-pending-diff { display: flex; flex-direction: column; min-height: 0; }
+      .wb-pending-diff-stat { padding: 0 0 8px; color: var(--wb-dim); font-size: var(--wb-fs-3); }
+      .wb-pending-diff-lines { border-top: 1px solid var(--wb-line); border-bottom: 1px solid var(--wb-line);
+        font-family: var(--wb-font-code); font-size: var(--wb-fs-2); line-height: 1.65; overflow-x: auto; }
+      .wb-diff-line { display: flex; min-width: max-content; white-space: pre; }
+      .wb-diff-line.add { background: rgba(46,160,67,.09); }
+      .wb-diff-line.del { background: rgba(216,57,49,.08); }
+      .wb-diff-no { width: 42px; flex: none; padding-right: 8px; text-align: right; color: var(--wb-dim); user-select: none; }
+      .wb-diff-sign { width: 20px; flex: none; text-align: center; color: var(--wb-dim); }
+      .wb-diff-text { padding-right: 20px; }
+      .wb-pending-large { display: flex; flex: 1; min-height: 0; flex-direction: column; gap: 8px; }
+      .wb-pending-columns { display: flex; flex: 1; min-height: 0; gap: 12px; }
+      .wb-pending-columns pre { flex: 1; min-width: 0; margin: 0; overflow: auto; white-space: pre-wrap;
+        border: 1px solid var(--wb-line); padding: 10px; font: var(--wb-fs-2)/1.6 var(--wb-font-code); }
+      .wb-reject-reason { flex: none; }
       .wb-hint { flex: 1; padding: 24px; color: var(--wb-dim); font-size: var(--wb-fs-2); }
       .wb-hint-actions { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 4px; }
       .wb-fallback-actions { display: flex; gap: 8px; margin-top: 12px; }
@@ -2641,6 +2756,7 @@ window.__ModuleLoader__.load({
       .wb-modal.wb-modal-auto { width: 680px; max-width: 92vw; max-height: 86vh; overflow-y: auto; }
       .wb-auto-section { font-size: var(--wb-fs-2); font-weight: 600; margin-top: 6px; }
       .wb-auto-note { font-size: var(--wb-fs-3); color: var(--wb-dim); }
+      .wb-rule-item { display: flex; flex-direction: column; gap: 8px; padding-bottom: 10px; border-bottom: 1px solid var(--wb-line); }
       .wb-rule-row { display: flex; align-items: center; gap: 8px; }
       .wb-rule-row .wb-modal-input { flex: 1; min-width: 0; }
       .wb-auto-add { align-self: flex-start; }

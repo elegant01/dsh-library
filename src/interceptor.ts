@@ -9,16 +9,19 @@
  * 拦截的是工具调用而非裸 fs 写入；Agent 用 Bash 落盘拦不到，
  * 缓解策略见需求文档第 9 节。
  */
+import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
-import { copyFile, mkdir, stat } from 'node:fs/promises'
-import { basename, dirname, join, relative } from 'node:path'
-import { inLibrary, isInsideLibrary, LIBRARY_ROOT } from './store.js'
-import { enqueue, extractContent } from './pending.js'
+import { copyFile, mkdir, open, stat } from 'node:fs/promises'
+import { basename, dirname, extname, join, relative } from 'node:path'
+import { isInsideLibrary, LIBRARY_ROOT } from './store.js'
+import { enqueue } from './pending.js'
+import { buildCandidate, readUtf8File } from './candidate.js'
+import { libraryRealLocation, libraryRelativePath, realLibraryPath } from './paths.js'
 import { pinForRead } from './pins.js'
 import { appendArtifact, sessionIdOf } from './artifacts.js'
 import { scheduleAutoPush } from './cloud.js'
-import { resolvePlacementDir } from './config.js'
+import { resolvePlacement } from './classify.js'
 import { resolveSessionMeta } from './sessionmeta.js'
 import { pushFileNotice } from './notices.js'
 
@@ -27,6 +30,30 @@ const WRITE_TOOLS = new Set(['write', 'edit', 'create_file', 'multi_edit', 'str_
 
 /** 常见读取类工具名：pin 固定修订引用的触发点（需求文档 3.3）。 */
 const READ_TOOLS = new Set(['read', 'read_file', 'view', 'cat', 'open'])
+
+const TEXT_MIME = new Set(['.md', '.txt', '.csv', '.html', '.htm', '.js', '.mjs', '.cjs', '.ts', '.tsx', '.jsx', '.css', '.yml', '.yaml', '.xml', '.py', '.rs', '.go', '.java', '.sh', '.ps1', '.log', '.sql', '.vue'])
+
+async function placementHints(path: string): Promise<{ mimeType?: string; contentSample?: string }> {
+  const extension = extname(path).toLowerCase()
+  const mimeType = extension === '.json' ? 'application/json' : TEXT_MIME.has(extension) ? 'text/plain' : undefined
+  if (!mimeType) return {}
+  const handle = await open(path, 'r')
+  try {
+    const buffer = Buffer.alloc(64 * 1024)
+    const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0)
+    const sample = buffer.subarray(0, bytesRead)
+    if (sample.includes(0)) return { mimeType }
+    try {
+      return { mimeType, contentSample: new TextDecoder('utf-8', { fatal: true }).decode(sample) }
+    } catch {
+      return { mimeType }
+    }
+  } catch {
+    return { mimeType }
+  } finally {
+    await handle.close()
+  }
+}
 
 /** 从宽松的工具参数里提取目标文件路径。 */
 function extractPath(args: Record<string, unknown>): string | undefined {
@@ -46,9 +73,19 @@ export async function preExecute(exec: { name: string; arguments: unknown; agent
 
   // 读取类工具：固定修订引用（pin），pin 记下会话以便到期自动清理
   if (READ_TOOLS.has(exec.name)) {
-    if (!isInsideLibrary(target)) return { kind: 'allow' }
-    const rel = relative(LIBRARY_ROOT, target).replaceAll('\\', '/')
-    const outcome = await pinForRead(target, rel, sessionIdOf(exec.agent))
+    let location
+    try {
+      location = await libraryRealLocation(target)
+    } catch {
+      return isInsideLibrary(target) ? { kind: 'deny', reason: '读取目标无法安全解析，已阻止访问。' } : { kind: 'allow' }
+    }
+    if (!location.inside || location.metadata) {
+      return isInsideLibrary(target) || location.inside || location.metadata
+        ? { kind: 'deny', reason: '读取目标的真实路径越出资料库范围，已阻止访问。' }
+        : { kind: 'allow' }
+    }
+    const rel = relative(LIBRARY_ROOT, location.real).replaceAll('\\', '/')
+    const outcome = await pinForRead(location.real, rel, sessionIdOf(exec.agent))
     if (!outcome) return { kind: 'allow' } // 文件不存在等异常，交给原流程报错
     if (!outcome.drifted) return { kind: 'allow' }
     // 已漂移：Agent 拿到的是 pin 时刻版本 + 漂移提示，而非磁盘上的新内容
@@ -65,22 +102,46 @@ export async function preExecute(exec: { name: string; arguments: unknown; agent
 
   if (!WRITE_TOOLS.has(exec.name)) return { kind: 'allow' }
 
-  // 只管库内；库外的写入先放行，post 阶段归位副本
-  if (!isInsideLibrary(target)) return { kind: 'allow' }
+  let location
+  try {
+    location = await libraryRealLocation(target)
+  } catch {
+    return isInsideLibrary(target)
+      ? { kind: 'deny', reason: '写入目标无法安全解析，已阻止写入。' }
+      : { kind: 'allow' }
+  }
+  if (!location.inside || location.metadata) {
+    return isInsideLibrary(target) || location.inside || location.metadata
+      ? { kind: 'deny', reason: '写入目标的真实路径越出资料库范围或命中插件元数据，已阻止写入。' }
+      : { kind: 'allow' }
+  }
+  const realTarget = location.real
 
-  if (existsSync(target)) {
-    // 修改已有文件：内容进持久化待确认队列，不直接落盘
-    const { content, summary } = extractContent(args)
-    const change = await enqueue({
-      tool: exec.name,
-      targetPath: target,
-      summary: summary || `(工具 ${exec.name} 的待确认修改)`,
-      content,
-    })
+  if (existsSync(realTarget)) {
+    let change
+    try {
+      const baseContent = await readUtf8File(realTarget)
+      const { content, summary } = buildCandidate(exec.name, args, baseContent)
+      const sessionId = sessionIdOf(exec.agent)
+      change = await enqueue({
+        sessionId: sessionId === '未知会话' ? '' : sessionId,
+        tool: exec.name,
+        targetPath: realTarget,
+        summary: summary || `(工具 ${exec.name} 的待确认修改)`,
+        baseHash: createHash('sha256').update(baseContent, 'utf8').digest('hex'),
+        baseContent,
+        candidateContent: content,
+      })
+    } catch (error) {
+      return {
+        kind: 'deny',
+        reason: '本次修改未进入待确认队列，原文件未改动：' + (error instanceof Error ? error.message : String(error)),
+      }
+    }
     await appendArtifact({
       sessionId: sessionIdOf(exec.agent),
       tool: exec.name,
-      libPath: target,
+      libPath: realTarget,
       kind: 'pending',
     })
     return {
@@ -103,12 +164,13 @@ export async function postExecute(exec: { name: string; arguments: unknown; agen
   if (!target || !existsSync(target)) return
   const sessionId = sessionIdOf(exec.agent)
   // 库内新建（已有文件的修改在 pre 阶段进了待确认，不会走到这里）：直接入库，弹气泡
-  if (isInsideLibrary(target)) {
+  const location = await libraryRealLocation(target).catch(() => null)
+  if (location?.inside && !location.metadata) {
     const meta = await resolveSessionMeta(sessionId).catch(() => null)
     pushFileNotice({
       kind: 'saved',
-      name: basename(target),
-      libPath: relative(LIBRARY_ROOT, target).replaceAll('\\', '/'),
+      name: basename(location.real),
+      libPath: relative(LIBRARY_ROOT, location.real).replaceAll('\\', '/'),
       sessionId,
       sessionTitle: meta?.title,
     })
@@ -120,15 +182,23 @@ export async function postExecute(exec: { name: string; arguments: unknown; agen
     const srcStat = await stat(target)
     if (!srcStat.isFile()) return
     const meta = await resolveSessionMeta(sessionId).catch(() => null)
-    const dir = await resolvePlacementDir({ sessionId, wsName: meta?.wsName }).catch(() => 'inbox')
+    const hints = await placementHints(target).catch(() => ({}))
+    const dir = await resolvePlacement({
+      sourcePath: target,
+      name: basename(target),
+      sessionId,
+      workspace: meta?.wsName,
+      ...hints,
+    }).catch(() => 'inbox')
     const dest = await relocatedPath(dir, basename(target))
-    await mkdir(dirname(dest), { recursive: true })
-    await copyFile(target, dest)
+    const destReal = await realLibraryPath(dest)
+    await mkdir(dirname(destReal), { recursive: true })
+    await copyFile(target, destReal)
     // 产物台账：会话 → 库内落点，供「会话产物」页签按会话列出
     await appendArtifact({
       sessionId,
       tool: exec.name,
-      libPath: relative(LIBRARY_ROOT, dest).replaceAll('\\', '/'),
+      libPath: relative(LIBRARY_ROOT, destReal).replaceAll('\\', '/'),
       sourcePath: target,
       kind: 'relocated',
     })
@@ -137,7 +207,7 @@ export async function postExecute(exec: { name: string; arguments: unknown; agen
     pushFileNotice({
       kind: 'relocated',
       name: basename(dest),
-      libPath: relative(LIBRARY_ROOT, dest).replaceAll('\\', '/'),
+      libPath: relative(LIBRARY_ROOT, destReal).replaceAll('\\', '/'),
       sourcePath: target,
       sessionId,
       sessionTitle: meta?.title,
@@ -150,7 +220,7 @@ export async function postExecute(exec: { name: string; arguments: unknown; agen
 /** 归位目标内的重名文件用时间戳后缀分开保存（wuzeno 的同名分存思路）。 */
 async function relocatedPath(dir: string, filename: string): Promise<string> {
   const targetDir = dir || 'inbox'
-  const primary = inLibrary(join(targetDir, filename))
+  const primary = libraryRelativePath(join(targetDir, filename)).abs
   try {
     await stat(primary)
   } catch {
@@ -159,7 +229,7 @@ async function relocatedPath(dir: string, filename: string): Promise<string> {
   const dot = filename.lastIndexOf('.')
   const stem = dot > 0 ? filename.slice(0, dot) : filename
   const ext = dot > 0 ? filename.slice(dot) : ''
-  return inLibrary(join(targetDir, `${stem}-${Date.now()}${ext}`))
+  return libraryRelativePath(join(targetDir, `${stem}-${Date.now()}${ext}`)).abs
 }
 
 export interface PreDecision {

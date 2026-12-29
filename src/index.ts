@@ -11,6 +11,10 @@ import { initLibrary } from './store.js'
 import { preExecute, postExecute, isFailure } from './interceptor.js'
 import { registerRoutes, adoptLatestArtifact } from './routes.js'
 import { runMaintenance } from './maintenance.js'
+import { createLibraryQueryService } from './query.js'
+import { createLibraryClassifyService } from './classify.js'
+import { registerLibraryTools } from './tools.js'
+import { appendRejectionFeedback, completeRejectionFeedback } from './feedback.js'
 
 /** cordis 插件身份；inject 声明依赖 tools 服务，缺失时插件不挂载。 */
 export const name = 'dsh-library'
@@ -18,11 +22,13 @@ export const inject = ['tools']
 
 /** 宿主注入的 context（宽松类型：不引入宿主包即可编译）。 */
 interface HostContext {
-  on(event: string, listener: (...args: any[]) => Promise<unknown>): unknown
+  tools: { register(tool: any): () => void }
+  on(event: string, listener: (...args: any[]) => unknown): unknown
   /** cordis 的依赖注入：webServer 存在时挂 HTTP 路由。 */
   inject?(deps: readonly string[], fn: (webCtx: any) => void): unknown
   /** cordis 的生命周期清理钩子：插件卸载时回收定时器。 */
   effect?(fn: () => (() => void) | void): unknown
+  provide(name: string, value: unknown): (() => void) | void
 }
 
 interface PreToolDecision {
@@ -35,6 +41,10 @@ const MAINTENANCE_INTERVAL_MS = 6 * 60 * 60 * 1000
 
 export async function apply(ctx: HostContext): Promise<void> {
   await initLibrary()
+  const queryService = createLibraryQueryService()
+  ctx.provide('dsh-library.query', queryService)
+  ctx.provide('dsh-library.classify', createLibraryClassifyService())
+  registerLibraryTools(ctx, queryService)
 
   // 启动即清一次过期回收站条目 / pin；之后每 6 小时一次
   void runMaintenance().catch(() => {})
@@ -88,8 +98,13 @@ export async function apply(ctx: HostContext): Promise<void> {
   })
 
   // post：库外产出归位。失败结果直接接受，不做归位。
+  ctx.on('tools/result', async (
+    exec: object,
+    result: { isError?: boolean; content?: Array<{ type?: string; text?: string }> },
+  ) => completeRejectionFeedback(exec, result))
+
   ctx.on('tools/post-execute', async (
-    exec: { name: string; arguments: unknown },
+    exec: { name: string; arguments: unknown; agent?: unknown },
     result: unknown,
     next: () => Promise<unknown>,
   ) => {
@@ -99,6 +114,6 @@ export async function apply(ctx: HostContext): Promise<void> {
     } catch {
       // 归位失败绝不影响原工具结果
     }
-    return accepted
+    return appendRejectionFeedback(exec, result, accepted)
   })
 }

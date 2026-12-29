@@ -191,8 +191,8 @@
   const state = {
     root: 'C:\\Users\\demo\\.dsh\\library（预览 mock）',
     pending: [
-      { id: 'demo-1', createdAt: '2026-11-18T10:12:00Z', tool: 'edit', targetPath: 'C:\\…\\library\\projects\\周报.md', summary: '## 本周进展\n- 修复了 mkdir 误建同名目录的 bug\n- 新增目录导航', content: '示例内容 A' },
-      { id: 'demo-2', createdAt: '2026-11-18T11:40:00Z', tool: 'write', targetPath: 'C:\\…\\library\\archive\\旧方案.md', summary: '# 旧方案（覆盖版）\n……', content: '示例内容 B' }
+      { id: 'demo-1', createdAt: '2026-11-18T10:12:00Z', tool: 'edit', targetPath: 'C:\\…\\library\\projects\\周报.md', baseContent: '# 周报\n\n- 保留原结论\n- 旧进展', candidateContent: '# 周报\n\n- 保留原结论\n- 新进展\n- 新增目录导航', status: 'pending' },
+      { id: 'demo-2', createdAt: '2026-11-18T11:40:00Z', tool: 'write', targetPath: 'C:\\…\\library\\archive\\旧方案.md', baseContent: '# 旧方案', candidateContent: '# 旧方案（覆盖版）\n\n候选全文', status: 'conflicted' }
     ],
     trash: [
       { name: 'archive%2F%E6%97%A7%E6%96%B9%E6%A1%88.md.1795100000000.trash', originalPath: 'archive/旧方案.md', deletedAt: 1795100000000, kind: 'file', size: 4096 },
@@ -203,7 +203,7 @@
       { relPath: 'inbox/项目周报.md', pinId: 'p2', hash: 'bb22', createdAt: '2026-11-18T10:30:00Z', drifted: false }
     ],
     config: {
-      placement: { rules: [{ ws: 'insight-studio', dir: 'projects/周报' }] },
+      placement: { version: 2, rules: [{ ws: 'insight-studio', namePattern: '*.md', contentContains: '周报', dir: 'projects/周报' }] },
       pinRetentionDays: 7,
     },
     /* 云同步演示配置：让侧栏状态灯与「立即同步」在预览里可点（全为假值） */
@@ -398,7 +398,7 @@
     if (path === '/config' && (!opts || opts.method !== 'POST')) return mockJson(state.config)
     if (path === '/config') {
       const rules = Array.isArray(body.rules) ? body.rules : []
-      state.config = { placement: { rules }, pinRetentionDays: Number(body.pinRetentionDays) || 7 }
+      state.config = { placement: { version: 2, rules }, pinRetentionDays: Number(body.pinRetentionDays) || 7 }
       return mockJson({ ok: true, ...state.config, maintenance: { pins: 0, trash: 0 } })
     }
     if (path === '/pins/release') {
