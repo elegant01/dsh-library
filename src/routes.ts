@@ -2,9 +2,9 @@
  * dsh-library host 半 HTTP 路由：/dsh-library/*（同源）。
  *
  * 挂载方式对齐 dsh-doclib 的 webServer.prefix 模式（2026-11-18 已验证其可用）。
- * 安全对齐宿主 open-in-app 的做法：每条请求先过 ctx.connection.requestRejection
- * （Host/Origin 栅栏 403 + 浏览器会话认证 401，防 DNS rebinding 与跨站调用），
- * connection 服务缺失时退回同源校验兜底。
+ * 安全对齐宿主 open-in-app 的做法：每条请求先过 ctx.connection.admit
+ * （DSH 0.2.3+；旧版继续使用 requestRejection），Host/Origin 栅栏 403 +
+ * 浏览器会话认证 401，防 DNS rebinding 与跨站调用；connection 服务缺失时退回同源校验兜底。
  * 提供资料库面板所需的最小数据面：
  *   GET  /tree              递归目录树（跳过 .dsh-library）
  *   GET  /file?path=rel     读文本文件内容（限文本后缀与大小）
@@ -102,7 +102,13 @@ function safeJoin(relative: string): string {
 
 /** Connection 服务的信任面（本地类型：实现在浏览器侧的 client-connection 包，不引入即可编译）。 */
 interface ConnectionTrust {
-  requestRejection(request: { readonly headers: import('node:http').IncomingMessage['headers'] }): 401 | 403 | undefined
+  requestRejection?(request: { readonly headers: import('node:http').IncomingMessage['headers'] }): 401 | 403 | undefined
+  admit?(request: {
+    readonly method: string | undefined
+    readonly headers: import('node:http').IncomingMessage['headers']
+    readonly socket: import('node:http').IncomingMessage['socket']
+    readonly url: string
+  }): { readonly rejection: number } | { readonly peer: unknown } | undefined
 }
 
 interface TreeEntry {
@@ -256,12 +262,35 @@ export function registerRoutes(ctx: WebContext): void {
   if (typeof ctx.inject === 'function') {
     ctx.inject(['connection'], (connCtx) => {
       const found = Reflect.get(connCtx, 'connection') as ConnectionTrust | undefined
-      if (typeof found?.requestRejection === 'function') connection = found
+      if (typeof found?.requestRejection === 'function' || typeof found?.admit === 'function') connection = found
     })
   }
   // 403/401 来自宿主 Connection：Host/Origin 栅栏挡 DNS rebinding 与跨站，浏览器会话挡未登录调用。
   const rejected = (req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse): boolean => {
-    if (connection) {
+    if (connection && typeof connection.admit === 'function') {
+      const host = req.headers.host ?? 'localhost'
+      const encrypted = (req.socket as import('node:http').IncomingMessage['socket'] & { encrypted?: boolean }).encrypted
+      const scheme = encrypted ? 'https' : 'http'
+      let url: string
+      try {
+        url = new URL(req.url || '/', `${scheme}://${host}`).href
+      } catch {
+        url = `${scheme}://localhost/`
+      }
+      const decision = connection.admit({ method: req.method, headers: req.headers, socket: req.socket, url })
+      if (decision === undefined) {
+        res.statusCode = 403
+        res.end()
+        return true
+      }
+      if ('rejection' in decision) {
+        res.statusCode = decision.rejection
+        res.end()
+        return true
+      }
+      return false
+    }
+    if (connection && typeof connection.requestRejection === 'function') {
       const rejection = connection.requestRejection(req)
       if (rejection !== undefined) {
         res.statusCode = rejection

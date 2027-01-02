@@ -3,6 +3,13 @@
 本文件记录本插件的重要改动。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.10.1] - 2027-01-03
+
+### 修复
+
+- HTTP 路由兼容 DSH 0.2.3 起的 `connection.admit(request)` 权限校验，保留旧版 `requestRejection` 路径和 Connection 服务缺失时的同源兜底。
+- 同步锁文件根包的 DSH 兼容范围为 `>=0.2.0-rc.1 <0.5.0-0`，与 `package.json` 保持一致。
+
 ## [0.10.0] - 2026-12-29
 
 ### 新增
